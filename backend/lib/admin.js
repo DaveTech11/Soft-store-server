@@ -186,7 +186,7 @@ function createAdminRouter(pool, tg) {
         // racing past the check above can't both append past the limit.
         const { rowCount } = await pool.query(
           `UPDATE apps SET screenshots = screenshots || $1::jsonb, updated_at = NOW()
-           WHERE id = $2 AND jsonb_array_length(screenshots) <= $3 - $4`,
+           WHERE id = $2 AND jsonb_array_length(screenshots) <= $3::int - $4::int`,
           [JSON.stringify(ids), app.id, MAX_SCREENSHOTS, ids.length]
         );
         if (!rowCount) {
