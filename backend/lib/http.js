@@ -89,12 +89,14 @@ function securityHeaders(_req, res, next) {
 }
 
 // CORS_ORIGINS="https://a.com,https://b.com" restricts cross-origin API
-// access to that list. Unset keeps the previous open behaviour, which the
-// same-origin single-host deploy and the mobile app rely on.
+// access to that list. Unset reflects any origin WITH credentials — required
+// because the APK (origin https://localhost) sends session cookies, and a
+// wildcard ACAO kills credentialed fetches ("Failed to fetch").
 function corsOptions() {
   const allowed = (process.env.CORS_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!allowed.length) return {};
+  if (!allowed.length) return { origin: true, credentials: true };
   return {
+    credentials: true,
     origin(origin, cb) {
       if (!origin || allowed.includes(origin)) return cb(null, true);
       cb(new Error("Origin not allowed by CORS"));

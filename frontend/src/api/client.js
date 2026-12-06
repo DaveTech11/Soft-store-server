@@ -52,11 +52,21 @@ function entityStore(key) {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-  });
+  const doFetch = () =>
+    fetch(`${API_BASE}${path}`, {
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    });
+  let response;
+  try {
+    response = await doFetch();
+  } catch (networkErr) {
+    // Free hosts sleep when idle — first hit can take ~30-60s to wake and
+    // surface as a network failure. One retry after a short pause fixes most.
+    await new Promise((r) => setTimeout(r, 3000));
+    response = await doFetch();
+  }
   const text = await response.text();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text }; }

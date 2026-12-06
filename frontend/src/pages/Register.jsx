@@ -68,7 +68,13 @@ export default function Register() {
             confirmPassword,
           });
         } else {
-          await api.auth.updateProfile({ name: name.trim(), age: Number(age), avatarEmoji: avatar });
+          await api.auth.register({
+            email: email.trim(),
+            password,
+            name: name.trim(),
+            age: Number(age),
+            avatarEmoji: avatar,
+          });
         }
       } catch (err) {
         apiErr = err;
@@ -113,9 +119,8 @@ export default function Register() {
         }
         throw new Error("Could not send the code. Try again.");
       }
-      // No mailer on the server yet: instant signup with a password, profile next.
-      if (password.length < 8) throw new Error("Password must be at least 8 characters");
-      await api.auth.register({ email: email.trim(), password });
+      // No mailer on the server yet: skip the code step. The password is
+      // asked in the profile step (after email), account created in Creating.
       setStep("profile");
     } catch (err) {
       setError(err.message || "Something went wrong");
@@ -151,15 +156,13 @@ export default function Register() {
       setError("Tell us your name");
       return;
     }
-    if (emailOtp) {
-      if (password.length < 8) {
-        setError("Password must be at least 8 characters");
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError("Passwords do not match");
-        return;
-      }
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match");
+      return;
     }
     setProgress(0);
     setStep("creating");
@@ -201,20 +204,6 @@ export default function Register() {
                   className={`${pillInput} pl-11`}
                 />
               </div>
-              {emailOtp === false && (
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
-                  <input
-                    required
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password (at least 8 characters)"
-                    autoComplete="new-password"
-                    className={`${pillInput} pl-11`}
-                  />
-                </div>
-              )}
               <button type="submit" disabled={loading || emailOtp === null} className={primaryBtn}>
                 {loading ? (
                   <>
@@ -223,7 +212,7 @@ export default function Register() {
                 ) : emailOtp ? (
                   "Send code"
                 ) : (
-                  "Create account"
+                  "Continue"
                 )}
               </button>
             </form>
@@ -333,9 +322,8 @@ export default function Register() {
                 </div>
               </div>
 
-              {emailOtp && (
-                <>
-                  <div className="relative">
+              <>
+                <div className="relative">
                     <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
                     <input
                       required
@@ -360,7 +348,6 @@ export default function Register() {
                     />
                   </div>
                 </>
-              )}
 
               <button type="submit" className={primaryBtn}>
                 Continue <ArrowRight className="h-4 w-4" />

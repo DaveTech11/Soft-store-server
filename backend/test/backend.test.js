@@ -9,7 +9,7 @@ const os = require("os");
 const path = require("path");
 
 const { parseRange, uploadFromDisk } = require("../lib/storage");
-const { isAdmin, parseCursor, isUuid } = require("../lib/http");
+const { isAdmin, parseCursor, isUuid, corsOptions } = require("../lib/http");
 const { looksLikeImage } = require("../lib/uploads");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -131,4 +131,18 @@ test("looksLikeImage sniffs magic bytes, not extensions", async () => {
   } finally {
     for (const f of [png, jpg, webp, evil]) await fs.promises.unlink(f).catch(() => {});
   }
+});
+
+test("corsOptions reflects origin with credentials by default (APK needs it)", () => {
+  const saved = process.env.CORS_ORIGINS;
+  delete process.env.CORS_ORIGINS;
+  const open = corsOptions();
+  assert.equal(open.origin, true);
+  assert.equal(open.credentials, true);
+  process.env.CORS_ORIGINS = "https://ok.example";
+  const restricted = corsOptions();
+  assert.equal(restricted.credentials, true);
+  assert.equal(typeof restricted.origin, "function");
+  if (saved === undefined) delete process.env.CORS_ORIGINS;
+  else process.env.CORS_ORIGINS = saved;
 });

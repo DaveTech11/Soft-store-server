@@ -5,7 +5,14 @@
 export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
 async function get(path) {
-  const res = await fetch(`${API_BASE}${path}`);
+  const doFetch = () => fetch(`${API_BASE}${path}`);
+  let res;
+  try {
+    res = await doFetch();
+  } catch {
+    await new Promise((r) => setTimeout(r, 3000));
+    res = await doFetch();
+  }
   if (!res.ok) throw Object.assign(new Error(`Request failed (${res.status})`), { status: res.status });
   return res.json();
 }
