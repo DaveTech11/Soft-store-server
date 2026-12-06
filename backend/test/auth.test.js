@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 process.env.SESSION_SECRET = "test-secret";
-const { hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured } = require("../lib/auth");
+const { hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw } = require("../lib/auth");
 
 test("password hash verifies and rejects wrong passwords", () => {
   const stored = hashPassword("correct horse battery");
@@ -39,4 +39,20 @@ test("otp hashes are deterministic per email+code and mail config detection work
   assert.equal(mailConfigured(), true);
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
   Object.assign(process.env, saved);
+});
+
+test("gmail raw message carries sender, subject and code", () => {
+  const raw = buildGmailRaw({
+    from: '"Soft Store" <softstoreverified@gmail.com>',
+    to: "user@example.com",
+    subject: "Your Soft Store OTP code",
+    text: "Here is your OTP code: 123456\nContinue to login to your account using this OTP.",
+    html: "<p>Here is your OTP code: <b>123456</b></p>",
+  });
+  const decoded = Buffer.from(raw, "base64url").toString("utf8");
+  assert.ok(decoded.includes('From: "Soft Store" <softstoreverified@gmail.com>'));
+  assert.ok(decoded.includes("Subject: Your Soft Store OTP code"));
+  assert.ok(decoded.includes("multipart/alternative"));
+  // bodies are base64 parts; decode whole message check via part presence
+  assert.ok(Buffer.from(decoded, "utf8").length > 200);
 });

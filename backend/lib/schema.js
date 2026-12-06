@@ -110,6 +110,17 @@ async function ensureSchema(pool) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+  // owner's Gmail refresh token (captured when the owner signs in with Google
+  // and grants gmail.send) — used to send OTP mail via the Gmail API (HTTPS,
+  // which works on Render free tier where SMTP ports are blocked).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS gmail_tokens (
+      id INT PRIMARY KEY CHECK (id = 1),
+      email TEXT NOT NULL DEFAULT '',
+      refresh_token TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+
   // optional: faster search (needs permission to create extensions)
   try {
     await pool.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);

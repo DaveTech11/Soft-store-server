@@ -117,7 +117,7 @@ function mailConfigured() {
   );
 }
 
-async function sendOtpEmail(email, code) {
+async function sendOtpEmail(email, code, pool) {
   const e = process.env;
   const fromName = e.MAIL_FROM_NAME || "Soft Store";
   const subject = "Your Soft Store OTP code";
@@ -140,6 +140,10 @@ async function sendOtpEmail(email, code) {
     <p style="color:#666;font-size:12px">If you didn't create a Soft Store account, ignore this email.</p>
   </div>`;
   const displayFrom = `"${fromName}" <${e.MAIL_FROM}>`;
+  // Gmail API first when available (HTTPS works on Render free; SMTP may be blocked).
+  if (await gmailAvailable(pool).catch(() => false)) {
+    return sendViaGmail(pool, email, subject, text, html, fromName);
+  }
   if (e.RESEND_API_KEY && e.MAIL_FROM) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -188,6 +192,89 @@ function hashOtpCode(email, code) {
   return crypto.createHash("sha256").update(`${String(email).toLowerCase()}:${code}`).digest("hex");
 }
 
+// --- Gmail API mailer (HTTPS — works where SMTP ports are blocked) ----------
+// Uses the owner's Google refresh token (env GMAIL_REFRESH_TOKEN, or the row
+// captured at the owner's Google sign-in) with the same GOOGLE_CLIENT_*
+// credentials as Continue-with-Google.
+let gmailTokenCache = { token: null, expiresAt: 0 };
+
+async function getStoredRefreshToken(pool) {
+  if (process.env.GMAIL_REFRESH_TOKEN) return { email: process.env.MAIL_FROM || "", refreshToken: process.env.GMAIL_REFRESH_TOKEN };
+  if (!pool) return null;
+  const { rows } = await pool.query("SELECT email, refresh_token FROM gmail_tokens WHERE id = 1");
+  if (!rows[0]?.refresh_token) return null;
+  return { email: rows[0].email, refreshToken: rows[0].refresh_token };
+}
+
+async function gmailAvailable(pool) {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return false;
+  return !!(await getStoredRefreshToken(pool).catch(() => null));
+}
+
+async function getGmailAccessToken(pool) {
+  if (gmailTokenCache.token && gmailTokenCache.expiresAt > Date.now() + 60000) return gmailTokenCache.token;
+  const stored = await getStoredRefreshToken(pool);
+  if (!stored) throw new Error("No Gmail refresh token stored (owner Google sign-in required)");
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: process.env.GOOGLE_CLIENT_ID,
+      client_secret: process.env.GOOGLE_CLIENT_SECRET,
+      refresh_token: stored.refreshToken,
+      grant_type: "refresh_token",
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!data.access_token) throw new Error(`Gmail token refresh failed: ${data.error_description || data.error || res.status}`);
+  gmailTokenCache = { token: data.access_token, expiresAt: Date.now() + (data.expires_in || 3600) * 1000 };
+  return data.access_token;
+}
+
+function buildGmailRaw({ from, to, subject, text, html }) {
+  const boundary = `----=_SoftStore${crypto.randomUUID().replace(/-/g, "")}`;
+  const b64 = (s) => Buffer.from(s, "utf8").toString("base64");
+  const lines = [
+    `From: ${from}`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64(text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64(html),
+    `--${boundary}--`,
+    "",
+  ];
+  return Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
+}
+
+async function sendViaGmail(pool, to, subject, text, html, fromName) {
+  const stored = await getStoredRefreshToken(pool);
+  const fromEmail = process.env.MAIL_FROM || stored?.email || "";
+  if (!fromEmail) throw new Error("MAIL_FROM is not set for Gmail sending");
+  const accessToken = await getGmailAccessToken(pool);
+  const raw = buildGmailRaw({ from: `"${fromName}" <${fromEmail}>`, to, subject, text, html });
+  const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(`Gmail API send failed (HTTP ${res.status}): ${body.error?.message || res.status}`);
+  }
+  return true;
+}
+
 function newOtpCode() {
   return String(crypto.randomInt(100000, 1000000));
 }
@@ -206,9 +293,9 @@ function createAuthRouter(pool) {
     return rows[0] || null;
   };
 
-  router.get("/providers", (_req, res) => {
-    res.json({ google: googleConfigured(), emailOtp: mailConfigured() });
-  });
+  router.get("/providers", wrap(async (_req, res) => {
+    res.json({ google: googleConfigured(), emailOtp: mailConfigured() || (await gmailAvailable(pool).catch(() => false)) });
+  }));
 
   router.post("/register", wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -219,7 +306,7 @@ function createAuthRouter(pool) {
 
     // Mailer configured -> email a 6-digit code first; account is created
     // only by POST /verify-otp. Unconfigured -> instant signup (below).
-    if (mailConfigured()) {
+    if (mailConfigured() || (await gmailAvailable(pool).catch(() => false))) {
       const code = newOtpCode();
       await pool.query(
         `INSERT INTO email_codes (email, name, password_hash, code_hash, expires_at, attempts)
@@ -229,7 +316,7 @@ function createAuthRouter(pool) {
         [email, name, hashPassword(password), hashOtpCode(email, code)]
       );
       try {
-        await sendOtpEmail(email, code);
+        await sendOtpEmail(email, code, pool);
       } catch (err) {
         await pool.query("DELETE FROM email_codes WHERE email = $1", [email]).catch(() => {});
         throw new HttpError(502, `Could not send the verification email: ${err.message}`);
@@ -297,7 +384,7 @@ function createAuthRouter(pool) {
       [email, hashOtpCode(email, code)]
     );
     try {
-      await sendOtpEmail(email, code);
+      await sendOtpEmail(email, code, pool);
     } catch (err) {
       throw new HttpError(502, `Could not send the verification email: ${err.message}`);
     }
@@ -342,7 +429,8 @@ function createAuthRouter(pool) {
     url.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID);
     url.searchParams.set("redirect_uri", redirectUri(req));
     url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", "openid email profile");
+    url.searchParams.set("scope", "openid email profile https://www.googleapis.com/auth/gmail.send");
+    url.searchParams.set("access_type", "offline");
     url.searchParams.set("state", state);
     url.searchParams.set("prompt", "select_account");
     res.redirect(url.toString());
@@ -392,6 +480,18 @@ function createAuthRouter(pool) {
       return linked;
     });
 
+    // Owner bootstrap: when the store owner signs in with Google, capture the
+    // gmail.send refresh token so OTP mail can be sent from that Gmail account.
+    const mailFrom = (process.env.MAIL_FROM || "").trim().toLowerCase();
+    if (tokens.refresh_token && mailFrom && email === mailFrom) {
+      await pool.query(
+        `INSERT INTO gmail_tokens (id, email, refresh_token, updated_at) VALUES (1,$1,$2,NOW())
+         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, refresh_token = EXCLUDED.refresh_token, updated_at = NOW()`,
+        [email, tokens.refresh_token]
+      ).catch(() => {});
+      gmailTokenCache = { token: null, expiresAt: 0 };
+    }
+
     setSessionCookie(req, res, rows[0].id);
     res.redirect(safeReturnTo(state.returnTo));
   }));
@@ -399,4 +499,4 @@ function createAuthRouter(pool) {
   return router;
 }
 
-module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured };
+module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw, gmailAvailable };
