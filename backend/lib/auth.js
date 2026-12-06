@@ -119,13 +119,32 @@ function mailConfigured() {
 
 async function sendOtpEmail(email, code) {
   const e = process.env;
-  const subject = "Your Soft Store verification code";
-  const text = `Your Soft Store code is ${code}. It expires in 10 minutes. If you didn't sign up, ignore this email.`;
+  const fromName = e.MAIL_FROM_NAME || "Soft Store";
+  const subject = "Your Soft Store OTP code";
+  const text = [
+    "Hi,",
+    "",
+    `Here is your OTP code: ${code}`,
+    "",
+    "Continue to login to your account using this OTP. It expires in 10 minutes.",
+    "",
+    "If you didn't create a Soft Store account, ignore this email.",
+    "",
+    "— Soft Store",
+  ].join("\n");
+  const html = `<div style="font-family:Arial,sans-serif;color:#111">
+    <h2 style="margin:0 0 12px">Soft Store</h2>
+    <p>Here is your OTP code:</p>
+    <p style="font-size:28px;font-weight:bold;letter-spacing:4px;margin:8px 0">${code}</p>
+    <p>Continue to login to your account using this OTP. It expires in 10 minutes.</p>
+    <p style="color:#666;font-size:12px">If you didn't create a Soft Store account, ignore this email.</p>
+  </div>`;
+  const displayFrom = `"${fromName}" <${e.MAIL_FROM}>`;
   if (e.RESEND_API_KEY && e.MAIL_FROM) {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${e.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: e.MAIL_FROM, to: email, subject, text }),
+      body: JSON.stringify({ from: displayFrom, to: email, subject, text, html }),
     });
     if (!res.ok) throw new Error(`Resend rejected the email (HTTP ${res.status})`);
     return true;
@@ -134,7 +153,15 @@ async function sendOtpEmail(email, code) {
     const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
       method: "POST",
       headers: { Authorization: `Bearer ${e.SENDGRID_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ personalizations: [{ to: [{ email }] }], from: { email: e.MAIL_FROM }, subject, content: [{ type: "text/plain", value: text }] }),
+      body: JSON.stringify({
+        personalizations: [{ to: [{ email }] }],
+        from: { email: e.MAIL_FROM, name: fromName },
+        subject,
+        content: [
+          { type: "text/plain", value: text },
+          { type: "text/html", value: html },
+        ],
+      }),
     });
     if (!res.ok) throw new Error(`SendGrid rejected the email (HTTP ${res.status})`);
     return true;
@@ -148,7 +175,7 @@ async function sendOtpEmail(email, code) {
       secure: port === 465,
       auth: { user: e.SMTP_USER, pass: e.SMTP_PASS },
     });
-    await transport.sendMail({ from: e.MAIL_FROM, to: email, subject, text });
+    await transport.sendMail({ from: displayFrom, to: email, subject, text, html });
     return true;
   }
   return false;
