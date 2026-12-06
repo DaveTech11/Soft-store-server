@@ -13,7 +13,7 @@ export function parseDownloads(label) {
 
 // Phone-shaped placeholder "screenshot" as an SVG data URI.
 export function placeholderShot(name, initials, index) {
-  const h = hash(name) % 360;
+  const h = (hash(name) + index * 35) % 360;
   const a = `hsl(${h} 45% 22%)`;
   const b = `hsl(${(h + 50) % 360} 55% 10%)`;
   const rows = [0, 1, 2, 3]
@@ -21,7 +21,7 @@ export function placeholderShot(name, initials, index) {
     .join("");
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='360' height='640' viewBox='0 0 360 640'>
 <defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient></defs>
-<rect width='360' height='640' fill='url(#g)'/>
+<rect width='360' height='640' fill='url(#g)'/><circle cx='302' cy='118' r='118' fill='white' fill-opacity='0.055'/><circle cx='36' cy='524' r='148' fill='white' fill-opacity='0.04'/><circle cx='318' cy='480' r='52' fill='white' fill-opacity='0.05'/>
 <rect x='140' y='14' width='80' height='8' rx='4' fill='white' fill-opacity='0.25'/>
 <circle cx='180' cy='190' r='62' fill='white' fill-opacity='0.92'/>
 <text x='180' y='207' text-anchor='middle' font-family='Arial,sans-serif' font-size='46' font-weight='800' fill='#111'>${initials}</text>

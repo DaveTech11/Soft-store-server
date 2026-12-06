@@ -5,23 +5,37 @@ import PreviewRail from "@/components/store/PreviewRail";
 import {
   Search, Home, Gamepad2, Grid3X3, BookOpen, Download, Crown, User,
   Star, MoreVertical, ArrowRight, Smartphone, ShieldCheck, Zap, Code2,
-  Menu, X
+  Menu, X, Users, Music, Clapperboard, Play
 } from "lucide-react";
 
 export const products = [
-  { id:1, name:"Soft Store", category:"Apps", rating:"4.8", downloads:"10K+", price:"Free", icon:"SS", badge:"Editor's choice", desc:"Your modern app marketplace." },
-  { id:2, name:"Vortyx AI", category:"AI & Tools", rating:"4.9", downloads:"25K+", price:"Free", icon:"VX", badge:"Popular", desc:"AI tools built for creators." },
-  { id:3, name:"xGPT", category:"Productivity", rating:"4.7", downloads:"18K+", price:"Free", icon:"xG", badge:"Trending", desc:"Write, code and create with AI." },
-  { id:4, name:"Code Studio", category:"Development", rating:"4.8", downloads:"8K+", price:"Free", icon:"CS", badge:"New", desc:"A lightweight developer toolkit." },
-  { id:5, name:"Media Hub", category:"Entertainment", rating:"4.5", downloads:"12K+", price:"Free", icon:"MH", badge:"Popular", desc:"Discover your next favorite media." },
-  { id:6, name:"File Vault", category:"Tools", rating:"4.6", downloads:"7K+", price:"$2.99", icon:"FV", badge:"Premium", desc:"Keep your important files organized." },
-  { id:7, name:"AI Writer", category:"Productivity", rating:"4.8", downloads:"31K+", price:"Free", icon:"AW", badge:"Top rated", desc:"Create clean content in seconds." },
-  { id:8, name:"Dev Tools", category:"Development", rating:"4.7", downloads:"6K+", price:"$1.99", icon:"DT", badge:"Featured", desc:"Useful utilities for developers." },
+  { id:1, name:"Soft Store", category:"Apps", rating:"4.8", downloads:"10K+", price:"Free", icon:"SS", badge:"Editor's choice", desc:"Your modern app marketplace.", iconUrl:"/icons/icon-192.png" },
+  { id:21, name:"Telegram", category:"Social", rating:"", downloads:"1B+", price:"Free", icon:"TG", badge:"Popular", desc:"Fast messaging, channels and bots.", developer:"Telegram", getUrl:"https://telegram.org/dl/android/apk", iconUrl:"/icons/apps/telegram.png" },
+  { id:22, name:"WhatsApp", category:"Social", rating:"", downloads:"5B+", price:"Free", icon:"WA", badge:"Popular", desc:"Private messaging, calls and communities.", developer:"WhatsApp LLC", getUrl:"https://www.whatsapp.com/android/", iconUrl:"/icons/apps/whatsapp.png" },
+  { id:23, name:"Signal", category:"Social", rating:"", downloads:"100M+", price:"Free", icon:"SI", badge:"", desc:"Private messenger with end-to-end encryption.", developer:"Signal Foundation", getUrl:"https://signal.org/download/", iconUrl:"/icons/apps/signal.png" },
+  { id:24, name:"YouTube", category:"Entertainment", rating:"", downloads:"10B+", price:"Free", icon:"YT", badge:"", desc:"Watch, share and stream videos.", developer:"Google LLC", getUrl:"https://play.google.com/store/apps/details?id=com.google.android.youtube", iconUrl:"/icons/apps/youtube.png" },
+  { id:25, name:"TikTok", category:"Entertainment", rating:"", downloads:"1B+", price:"Free", icon:"TT", badge:"Popular", desc:"Short-form videos and live streams.", developer:"TikTok Pte. Ltd.", getUrl:"https://play.google.com/store/apps/details?id=com.zhiliaoapp.musically", iconUrl:"/icons/apps/tiktok.png" },
+  { id:26, name:"Instagram", category:"Social", rating:"", downloads:"5B+", price:"Free", icon:"IG", badge:"", desc:"Photos, reels and stories.", developer:"Meta Platforms", getUrl:"https://play.google.com/store/apps/details?id=com.instagram.android", iconUrl:"/icons/apps/instagram.png" },
+  { id:27, name:"Spotify", category:"Music", rating:"", downloads:"1B+", price:"Free", icon:"SP", badge:"", desc:"Music and podcasts for everyone.", developer:"Spotify AB", getUrl:"https://play.google.com/store/apps/details?id=com.spotify.music", iconUrl:"/icons/apps/spotify.png" },
+  { id:28, name:"Snapchat", category:"Social", rating:"", downloads:"1B+", price:"Free", icon:"SC", badge:"", desc:"Snap chats with friends and filters.", developer:"Snap Inc", getUrl:"https://play.google.com/store/apps/details?id=com.snapchat.android", iconUrl:"/icons/apps/snapchat.png" },
+  { id:29, name:"X", category:"Social", rating:"", downloads:"1B+", price:"Free", icon:"X", badge:"", desc:"Posts, news and conversations.", developer:"X Corp", getUrl:"https://play.google.com/store/apps/details?id=com.twitter.android", iconUrl:"/icons/apps/x.png" },
+  { id:30, name:"CapCut", category:"Video", rating:"", downloads:"500M+", price:"Free", icon:"CC", badge:"", desc:"Video editor with effects and captions.", developer:"Bytedance Pte. Ltd.", getUrl:"https://play.google.com/store/apps/details?id=com.lemon.lvoverseas", iconUrl:"/icons/apps/capcut.png" },
+  { id:31, name:"Roblox", category:"Games", rating:"", downloads:"1B+", price:"Free", icon:"RB", badge:"Popular", desc:"Create and play games with friends.", developer:"Roblox Corporation", getUrl:"https://play.google.com/store/apps/details?id=com.roblox.client", iconUrl:"/icons/apps/roblox.png" },
+  { id:32, name:"Subway Surfers", category:"Games", rating:"", downloads:"2B+", price:"Free", icon:"SS", badge:"", desc:"Endless runner through the subway.", developer:"SYBO Games", getUrl:"https://play.google.com/store/apps/details?id=com.kiloo.subwaysurf", iconUrl:"/icons/apps/subwaysurfers.png" },
+  { id:33, name:"Candy Crush Saga", category:"Games", rating:"", downloads:"1B+", price:"Free", icon:"CC", badge:"", desc:"Match-3 puzzle adventure.", developer:"King", getUrl:"https://play.google.com/store/apps/details?id=com.king.candycrushsaga", iconUrl:"/icons/apps/candycrush.png" },
+  { id:34, name:"PUBG Mobile", category:"Games", rating:"", downloads:"1B+", price:"Free", icon:"PG", badge:"", desc:"Battle royale shooter.", developer:"Level Infinite", getUrl:"https://play.google.com/store/apps/details?id=com.tencent.ig", iconUrl:"/icons/apps/pubg.png" },
+  { id:35, name:"Free Fire", category:"Games", rating:"", downloads:"1B+", price:"Free", icon:"FF", badge:"", desc:"Fast battle royale matches.", developer:"Garena International", getUrl:"https://play.google.com/store/apps/details?id=com.dts.freefireth", iconUrl:"/icons/apps/freefire.png" },
+  { id:36, name:"Minecraft", category:"Games", rating:"", downloads:"10M+", price:"$6.99", icon:"MC", badge:"", desc:"Build anything in blocky worlds.", developer:"Mojang", getUrl:"https://play.google.com/store/apps/details?id=com.mojang.minecraftpe", iconUrl:"/icons/apps/minecraft.png" },
+  { id:37, name:"Among Us", category:"Games", rating:"", downloads:"500M+", price:"Free", icon:"AU", badge:"", desc:"Social deduction in space.", developer:"Innersloth", getUrl:"https://play.google.com/store/apps/details?id=com.innersloth.spacemafia", iconUrl:"/icons/apps/amongus.png" },
+  { id:38, name:"Temple Run 2", category:"Games", rating:"", downloads:"1B+", price:"Free", icon:"TR", badge:"", desc:"Endless escape run.", developer:"Imangi Studios", getUrl:"https://play.google.com/store/apps/details?id=com.imangi.templerun2", iconUrl:"/icons/apps/templerun.png" },
+  { id:39, name:"Genshin Impact", category:"Games", rating:"", downloads:"10M+", price:"Free", icon:"GI", badge:"", desc:"Open-world action RPG.", developer:"HoYoverse", getUrl:"https://play.google.com/store/apps/details?id=com.miHoYo.GenshinImpact", iconUrl:"/icons/apps/genshin.png" },
+  { id:40, name:"Hill Climb Racing", category:"Games", rating:"", downloads:"1B+", price:"Free", icon:"HC", badge:"", desc:"Physics driving fun.", developer:"Fingersoft", getUrl:"https://play.google.com/store/apps/details?id=com.fingersoft.hillclimb", iconUrl:"/icons/apps/hillclimb.png" },
+  { id:41, name:"Stumble Guys", category:"Games", rating:"", downloads:"100M+", price:"Free", icon:"SG", badge:"", desc:"Chaotic multiplayer obstacle races.", developer:"Scopely", getUrl:"https://play.google.com/store/apps/details?id=com.kitkagames.fallbuddies", iconUrl:"/icons/apps/stumbleguys.png" },
 ];
 
 const categories = [
-  ["Apps", Smartphone], ["Games", Gamepad2], ["AI & Tools", Zap],
-  ["Productivity", BookOpen], ["Development", Code2], ["Tools", Grid3X3]
+  ["Apps", Smartphone], ["Games", Gamepad2], ["Social", Users],
+  ["Entertainment", Clapperboard], ["Music", Music], ["Video", Play]
 ];
 
 function ProductCard({ product }) {

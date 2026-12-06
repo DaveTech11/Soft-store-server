@@ -16,8 +16,8 @@ export function fromBackend(a) {
 
 export function fromDemo(p) {
   return {
-    id: String(p.id), name: p.name, category: p.category, rating: Number(p.rating), downloads: p.downloads, icon: null,
-    initials: p.icon, banner: null, shots: [0, 1].map((i) => placeholderShot(p.name, p.icon, i)), desc: p.desc, price: p.price, source: "demo",
+    id: String(p.id), name: p.name, category: p.category, rating: Number(p.rating), downloads: p.downloads, icon: p.iconUrl || null,
+    initials: p.icon, banner: null, shots: [0, 1, 2, 3].map((i) => placeholderShot(p.name, p.icon, i)), desc: p.desc, price: p.price, source: "demo",
   };
 }
 

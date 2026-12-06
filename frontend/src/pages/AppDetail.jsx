@@ -32,12 +32,14 @@ async function loadApp(id) {
   }
   const p = products.find((x) => String(x.id) === String(id));
   if (!p) throw Object.assign(new Error("not found"), { status: 404 });
-  const sample = sampleHistogram(p.rating, p.downloads);
   return {
-    source: "demo", id: String(p.id), name: p.name, initials: p.icon, icon: null, category: p.category, developer: "Soft Store",
-    shortDesc: p.desc, description: `${p.desc}\n\nThis is a sample listing. Publish the app from the Soft Store admin to show real downloads, screenshots and ratings here.`,
-    rating: { average: Number(p.rating), count: sample.count, histogram: sample.histogram }, downloads: p.downloads, contentRating: "Everyone",
-    screenshots: [0, 1, 2, 3].map((i) => placeholderShot(p.name, p.icon, i)), installUrl: null, price: p.price, badge: p.badge,
+    source: "demo", id: String(p.id), name: p.name, initials: p.icon, icon: p.iconUrl || null, category: p.category, developer: p.developer || "Soft Store",
+    shortDesc: p.desc,
+    description: p.getUrl
+      ? `${p.desc}\n\nGet it from the official source — the button below opens the official download.`
+      : `${p.desc}\n\nThis is a sample listing. Publish the app from the Soft Store admin to show real downloads, screenshots and ratings here.`,
+    rating: { average: 0, count: 0, histogram: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } }, downloads: p.downloads, contentRating: "Everyone",
+    screenshots: [0, 1, 2, 3].map((i) => placeholderShot(p.name, p.icon, i)), installUrl: p.getUrl || null, external: !!p.getUrl, price: p.price, badge: p.badge,
   };
 }
 
@@ -212,7 +214,11 @@ export default function AppDetail() {
       </div>
 
       <div className="mt-5">
-        {app.installUrl ? (
+        {app.external ? (
+          <a href={app.installUrl} target="_blank" rel="noreferrer" className={`${installBtn} ${ACCENT}`}>
+            <Download className="h-4 w-4" /> Install
+          </a>
+        ) : app.installUrl ? (
           <>
             {(() => {
               const isUpdate = !!(downloaded?.versionCode && app.versionCode && downloaded.versionCode < app.versionCode);
