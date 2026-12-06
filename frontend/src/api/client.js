@@ -109,8 +109,16 @@ const auth = {
       write(STORAGE.currentUser, safe); return safe;
     }
   },
-  async verifyOtp() { return this.me(); },
-  async resendOtp() { return true; },
+  async verifyOtp({ email, otpCode } = {}) {
+    const data = await request("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email, code: otpCode }) });
+    if (data.user) {
+      try { localStorage.setItem(STORAGE.currentUser, JSON.stringify(data.user)); } catch { /* ignore */ }
+    }
+    return data;
+  },
+  async resendOtp(email) {
+    return request("/api/auth/resend-otp", { method: "POST", body: JSON.stringify({ email }) });
+  },
   setToken() {},
   async googleAvailable() {
     try {

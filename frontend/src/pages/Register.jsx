@@ -52,6 +52,11 @@ export default function Register() {
     setLoading(true);
     try {
       const user = await api.auth.register({ email: email.trim(), password, name: fullName.trim() });
+      if (user?.needsVerification) {
+        setShowOtp(true);
+        toast({ title: "Code sent", description: `We emailed a 6-digit code to ${email.trim()}` });
+        return;
+      }
       if (!user) throw new Error("Account could not be created");
       window.location.href = returnTo;
     } catch (err) {

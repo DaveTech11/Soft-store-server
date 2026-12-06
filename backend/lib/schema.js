@@ -98,6 +98,18 @@ async function ensureSchema(pool) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+  // pending email signups awaiting a 6-digit code (only used when a mailer is configured)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS email_codes (
+      email TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
+      password_hash TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      attempts INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+
   // optional: faster search (needs permission to create extensions)
   try {
     await pool.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);

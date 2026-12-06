@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 process.env.SESSION_SECRET = "test-secret";
-const { hashPassword, verifyPassword, signToken, verifyToken } = require("../lib/auth");
+const { hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured } = require("../lib/auth");
 
 test("password hash verifies and rejects wrong passwords", () => {
   const stored = hashPassword("correct horse battery");
@@ -24,4 +24,19 @@ test("signed tokens round-trip and reject tampering/expiry", () => {
   assert.equal(verifyToken("garbage"), null);
   const expired = signToken({ uid: "user-1", exp: Date.now() - 1000 });
   assert.equal(verifyToken(expired), null);
+});
+
+test("otp hashes are deterministic per email+code and mail config detection works", () => {
+  assert.equal(hashOtpCode("A@B.com", "123456"), hashOtpCode("a@b.com", "123456"));
+  assert.notEqual(hashOtpCode("a@b.com", "123456"), hashOtpCode("a@b.com", "123457"));
+  const saved = { ...process.env };
+  delete process.env.RESEND_API_KEY;
+  delete process.env.SENDGRID_API_KEY;
+  delete process.env.SMTP_HOST;
+  assert.equal(mailConfigured(), false);
+  process.env.RESEND_API_KEY = "re_test";
+  process.env.MAIL_FROM = "test@example.com";
+  assert.equal(mailConfigured(), true);
+  for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+  Object.assign(process.env, saved);
 });

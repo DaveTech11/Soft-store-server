@@ -103,6 +103,65 @@ function publicUser(r) {
 const safeReturnTo = (v) => (typeof v === "string" && v.startsWith("/") && !v.startsWith("//") ? v : "/");
 const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim().toLowerCase());
 
+// --- email codes (OTP) --------------------------------------------------------
+// When a mailer is configured (Resend, SendGrid, or SMTP via env vars),
+// registration stores a pending signup + 6-digit code and emails it;
+// POST /verify-otp creates the account. Unconfigured = instant signup.
+
+function mailConfigured() {
+  const e = process.env;
+  return !!(
+    (e.RESEND_API_KEY && e.MAIL_FROM) ||
+    (e.SENDGRID_API_KEY && e.MAIL_FROM) ||
+    (e.SMTP_HOST && e.SMTP_USER && e.SMTP_PASS && e.MAIL_FROM)
+  );
+}
+
+async function sendOtpEmail(email, code) {
+  const e = process.env;
+  const subject = "Your Soft Store verification code";
+  const text = `Your Soft Store code is ${code}. It expires in 10 minutes. If you didn't sign up, ignore this email.`;
+  if (e.RESEND_API_KEY && e.MAIL_FROM) {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${e.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: e.MAIL_FROM, to: email, subject, text }),
+    });
+    if (!res.ok) throw new Error(`Resend rejected the email (HTTP ${res.status})`);
+    return true;
+  }
+  if (e.SENDGRID_API_KEY && e.MAIL_FROM) {
+    const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${e.SENDGRID_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ personalizations: [{ to: [{ email }] }], from: { email: e.MAIL_FROM }, subject, content: [{ type: "text/plain", value: text }] }),
+    });
+    if (!res.ok) throw new Error(`SendGrid rejected the email (HTTP ${res.status})`);
+    return true;
+  }
+  if (e.SMTP_HOST && e.SMTP_USER && e.SMTP_PASS && e.MAIL_FROM) {
+    const nodemailer = require("nodemailer");
+    const port = Number(e.SMTP_PORT || 587);
+    const transport = nodemailer.createTransport({
+      host: e.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: { user: e.SMTP_USER, pass: e.SMTP_PASS },
+    });
+    await transport.sendMail({ from: e.MAIL_FROM, to: email, subject, text });
+    return true;
+  }
+  return false;
+}
+
+function hashOtpCode(email, code) {
+  return crypto.createHash("sha256").update(`${String(email).toLowerCase()}:${code}`).digest("hex");
+}
+
+function newOtpCode() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
 function googleConfigured() {
   return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
@@ -118,7 +177,7 @@ function createAuthRouter(pool) {
   };
 
   router.get("/providers", (_req, res) => {
-    res.json({ google: googleConfigured() });
+    res.json({ google: googleConfigured(), emailOtp: mailConfigured() });
   });
 
   router.post("/register", wrap(async (req, res) => {
@@ -127,6 +186,27 @@ function createAuthRouter(pool) {
     const name = String(req.body?.name || "").trim().slice(0, 100);
     if (!validEmail(email)) throw new HttpError(400, "Enter a valid email address");
     if (password.length < 8) throw new HttpError(400, "Password must be at least 8 characters");
+
+    // Mailer configured -> email a 6-digit code first; account is created
+    // only by POST /verify-otp. Unconfigured -> instant signup (below).
+    if (mailConfigured()) {
+      const code = newOtpCode();
+      await pool.query(
+        `INSERT INTO email_codes (email, name, password_hash, code_hash, expires_at, attempts)
+         VALUES ($1,$2,$3,$4, NOW() + INTERVAL '10 minutes', 0)
+         ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash,
+           code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0`,
+        [email, name, hashPassword(password), hashOtpCode(email, code)]
+      );
+      try {
+        await sendOtpEmail(email, code);
+      } catch (err) {
+        await pool.query("DELETE FROM email_codes WHERE email = $1", [email]).catch(() => {});
+        throw new HttpError(502, `Could not send the verification email: ${err.message}`);
+      }
+      return res.status(201).json({ needsVerification: true, email });
+    }
+
     try {
       const { rows } = await pool.query(
         `INSERT INTO users (email, display_name, password_hash) VALUES ($1,$2,$3) RETURNING *`,
@@ -138,6 +218,60 @@ function createAuthRouter(pool) {
       if (err.code === "23505") throw new HttpError(409, "An account with this email already exists. Sign in instead.");
       throw err;
     }
+  }));
+
+  router.post("/verify-otp", wrap(async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const code = String(req.body?.code || req.body?.otpCode || "").trim();
+    const { rows } = await pool.query("SELECT * FROM email_codes WHERE email = $1", [email]);
+    const pending = rows[0];
+    if (!pending) throw new HttpError(400, "No pending signup for this email. Sign up again.");
+    if (new Date(pending.expires_at).getTime() < Date.now()) {
+      await pool.query("DELETE FROM email_codes WHERE email = $1", [email]);
+      throw new HttpError(400, "That code expired. Sign up again to get a new one.");
+    }
+    if (pending.attempts >= 5) {
+      await pool.query("DELETE FROM email_codes WHERE email = $1", [email]);
+      throw new HttpError(400, "Too many wrong codes. Sign up again.");
+    }
+    const given = Buffer.from(hashOtpCode(email, code));
+    const expected = Buffer.from(pending.code_hash || "");
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+      await pool.query("UPDATE email_codes SET attempts = attempts + 1 WHERE email = $1", [email]);
+      throw new HttpError(400, "Invalid code");
+    }
+    let user;
+    try {
+      const inserted = await pool.query(
+        `INSERT INTO users (email, display_name, password_hash) VALUES ($1,$2,$3) RETURNING *`,
+        [email, pending.name, pending.password_hash]
+      );
+      user = inserted.rows[0];
+    } catch (err) {
+      await pool.query("DELETE FROM email_codes WHERE email = $1", [email]);
+      if (err.code === "23505") throw new HttpError(409, "An account with this email already exists. Sign in instead.");
+      throw err;
+    }
+    await pool.query("DELETE FROM email_codes WHERE email = $1", [email]);
+    setSessionCookie(req, res, user.id);
+    res.status(201).json({ user: publicUser(user) });
+  }));
+
+  router.post("/resend-otp", wrap(async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const { rows } = await pool.query("SELECT email FROM email_codes WHERE email = $1", [email]);
+    if (!rows[0]) throw new HttpError(400, "No pending signup for this email. Sign up again.");
+    const code = newOtpCode();
+    await pool.query(
+      `UPDATE email_codes SET code_hash = $2, expires_at = NOW() + INTERVAL '10 minutes', attempts = 0 WHERE email = $1`,
+      [email, hashOtpCode(email, code)]
+    );
+    try {
+      await sendOtpEmail(email, code);
+    } catch (err) {
+      throw new HttpError(502, `Could not send the verification email: ${err.message}`);
+    }
+    res.json({ ok: true });
   }));
 
   router.post("/login", wrap(async (req, res) => {
@@ -235,4 +369,4 @@ function createAuthRouter(pool) {
   return router;
 }
 
-module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken };
+module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured };
