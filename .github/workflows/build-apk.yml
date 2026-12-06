@@ -31,8 +31,26 @@ jobs:
 
       - name: Install Android SDK 36
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          SDKM=$(command -v sdkmanager || true)
+          if [ -z "$SDKM" ]; then
+            for d in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" /usr/local/lib/android/sdk /opt/android-sdk; do
+              if [ -n "$d" ] && [ -x "$d/cmdline-tools/latest/bin/sdkmanager" ]; then SDKM="$d/cmdline-tools/latest/bin/sdkmanager"; break; fi
+            done
+          fi
+          if [ -z "$SDKM" ]; then
+            echo "sdkmanager not found on runner - downloading command line tools"
+            mkdir -p "$RUNNER_TEMP/sdk/cmdline-tools/latest"
+            curl -sL -o "$RUNNER_TEMP/cmdtools.zip" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            python3 -c "import zipfile,os; zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/cmdtools.zip').extractall(os.environ['RUNNER_TEMP']+'/cmdtools')"
+            cp -r "$RUNNER_TEMP/cmdtools/cmdline-tools/"* "$RUNNER_TEMP/sdk/cmdline-tools/latest/"
+            chmod -R +x "$RUNNER_TEMP/sdk/cmdline-tools/latest/bin"
+            SDKM="$RUNNER_TEMP/sdk/cmdline-tools/latest/bin/sdkmanager"
+            echo "ANDROID_SDK_ROOT=$RUNNER_TEMP/sdk" >> "$GITHUB_ENV"
+            echo "ANDROID_HOME=$RUNNER_TEMP/sdk" >> "$GITHUB_ENV"
+          fi
+          echo "Using sdkmanager=$SDKM"
+          yes | "$SDKM" --sdk_root="${ANDROID_SDK_ROOT:-$ANDROID_HOME}" --licenses >/dev/null 2>&1 || true
+          "$SDKM" --sdk_root="${ANDROID_SDK_ROOT:-$ANDROID_HOME}" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install JS dependencies (root Capacitor + frontend)
         run: |
