@@ -10,7 +10,7 @@ import RatingSummary from "@/components/store/RatingSummary";
 import { ReviewForm, ReviewList } from "@/components/store/Reviews";
 import { AppIcon } from "@/components/store/AppCard";
 import InstallHelp from "@/components/store/InstallHelp";
-import { getDownloaded, recordDownloaded, platform } from "@/lib/install";
+import { getDownloaded, recordDownloaded, platform, isNativePlatform, downloadApkFile } from "@/lib/install";
 import { loadApps } from "@/lib/catalog";
 
 const isPackage = (id) => id.includes(".");
@@ -109,6 +109,7 @@ export default function AppDetail() {
   const [downloaded, setDownloaded] = useState(() => getDownloaded(id));
   const [showHelp, setShowHelp] = useState(false);
   const [helpIsUpdate, setHelpIsUpdate] = useState(false);
+  const [dlProgress, setDlProgress] = useState(null);
 
   const appQ = useQuery({ queryKey: ["app", id], queryFn: () => loadApp(id), retry: false });
   const app = appQ.data;
@@ -216,7 +217,7 @@ export default function AppDetail() {
       <div className="mt-5">
         {app.external ? (
           <a href={app.installUrl} target="_blank" rel="noreferrer" className={`${installBtn} ${ACCENT}`}>
-            <Download className="h-4 w-4" /> Install
+            <Download className="h-4 w-4" /> {app.installUrl.includes("play.google.com") ? "Get on Play Store" : "Download"}
           </a>
         ) : app.installUrl ? (
           <>
@@ -229,15 +230,37 @@ export default function AppDetail() {
                   <a
                     href={app.installUrl}
                     className={`${installBtn} ${ACCENT}`}
-                    onClick={() => {
+                    onClick={async (e) => {
                       setHelpIsUpdate(isUpdate);
                       recordDownloaded(id, { versionCode: app.versionCode, versionName: app.version });
                       setDownloaded(getDownloaded(id));
+                      if (isNativePlatform()) {
+                        // Inside the APK a plain link navigates the WebView away;
+                        // fetch it in-app instead and save via a blob download.
+                        e.preventDefault();
+                        try {
+                          setDlProgress(0);
+                          await downloadApkFile(app.installUrl, `${id}-${app.version || "latest"}.apk`, setDlProgress);
+                        } catch {
+                          const a = document.createElement("a");
+                          a.href = app.installUrl;
+                          a.target = "_blank";
+                          a.rel = "noreferrer";
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                        } finally {
+                          setDlProgress(null);
+                        }
+                      }
                       if (platform() !== "desktop") setShowHelp(true);
                     }}
                   >
                     <Download className="h-4 w-4" /> {label}
                   </a>
+                  {dlProgress !== null && (
+                    <p className="mt-2 text-xs text-neutral-400">Downloading… {dlProgress}%</p>
+                  )}
                   {downloaded?.versionCode ? (
                     <p className="mt-2 text-xs text-neutral-500">
                       {isUpdate

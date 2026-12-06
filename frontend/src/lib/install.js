@@ -177,3 +177,54 @@ export async function applySwUpdate() {
     window.location.reload();
   }
 }
+
+// --- in-app APK download (native) ---------------------------------------------
+// Tapping a plain <a href> to an APK inside the Capacitor WebView navigates
+// the WebView away (or hands off to the browser) instead of downloading.
+// Fetching it as a blob with progress reports back into the app smoothly.
+
+export function isNativePlatform() {
+  try {
+    return window.Capacitor?.isNativePlatform?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function downloadApkFile(url, filename, onProgress) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  const total = Number(res.headers.get("content-length") || 0);
+  const reader = res.body?.getReader();
+  const trigger = (href) => {
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+  if (!reader) {
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    trigger(objectUrl);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+    if (onProgress) onProgress(100);
+    return blob.size;
+  }
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    if (onProgress && total) onProgress(Math.min(100, Math.round((received / total) * 100)));
+  }
+  const blob = new Blob(chunks, { type: "application/octet-stream" });
+  const objectUrl = URL.createObjectURL(blob);
+  trigger(objectUrl);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+  if (onProgress) onProgress(100);
+  return blob.size;
+}
