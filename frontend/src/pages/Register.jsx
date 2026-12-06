@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "@/api/client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { GlassBackdrop, BrandMark, GlassCard } from "@/components/xgpt/GlassAuthChrome";
+import { GlassBackdrop, BrandMark, GlassCard, AuthHero } from "@/components/xgpt/GlassAuthChrome";
 import GoogleIcon from "@/components/GoogleIcon";
 import { toast } from "@/components/ui/use-toast";
 import { safeReturnTo } from "@/lib/authReturnTo";
@@ -101,7 +101,7 @@ export default function Register() {
       <GlassBackdrop />
       <div className="flex min-h-screen items-center justify-center px-4 py-12">
         <div className="w-full max-w-md">
-          <BrandMark className="mb-8" />
+          {showOtp ? <BrandMark /> : <AuthHero compact />}
 
           <GlassCard>
             {showOtp ? (
@@ -153,12 +153,7 @@ export default function Register() {
               </>
             ) : (
               <>
-                <div className="mb-6 text-center">
-                  <h1 className="text-lg font-semibold tracking-[0.15em] text-white">CREATE ACCOUNT</h1>
-                  <p className="mt-1 text-[11px] tracking-[0.1em] text-white/40">
-                    JOIN SOFT STORE AND START SHOPPING
-                  </p>
-                </div>
+                <p className="mb-5 text-center text-sm text-white/45">Create your Soft Store account</p>
 
                 {error && (
                   <div className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">
