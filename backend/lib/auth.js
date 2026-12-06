@@ -94,10 +94,24 @@ function publicUser(r) {
     full_name: r.display_name || "",
     profile_pic_url: r.picture_url || null,
     picture: r.picture_url || null,
+    age: r.age ?? null,
+    avatarEmoji: r.avatar_emoji || null,
     role: r.role || "user",
     authProvider: r.google_sub ? "google" : "email",
     created_date: r.created_at,
   };
+}
+
+// Shared profile validation (name / age / emoji avatar) for signup + profile updates.
+function parseProfile(body = {}) {
+  const name = body.name !== undefined ? String(body.name || "").trim().slice(0, 100) : undefined;
+  let age = null;
+  if (body.age !== undefined && body.age !== null && body.age !== "") {
+    age = Number(body.age);
+    if (!Number.isInteger(age) || age < 1 || age > 120) throw new HttpError(400, "Age must be a whole number between 1 and 120");
+  }
+  const avatarEmoji = body.avatarEmoji !== undefined ? String(body.avatarEmoji || "").slice(0, 16) || null : undefined;
+  return { name, age, avatarEmoji };
 }
 
 const safeReturnTo = (v) => (typeof v === "string" && v.startsWith("/") && !v.startsWith("//") ? v : "/");
@@ -302,18 +316,20 @@ function createAuthRouter(pool) {
     const password = String(req.body?.password || "");
     const name = String(req.body?.name || "").trim().slice(0, 100);
     if (!validEmail(email)) throw new HttpError(400, "Enter a valid email address");
-    if (password.length < 8) throw new HttpError(400, "Password must be at least 8 characters");
+    const profile = parseProfile(req.body || {});
 
-    // Mailer configured -> email a 6-digit code first; account is created
-    // only by POST /verify-otp. Unconfigured -> instant signup (below).
+    // Mailer configured -> email a 6-digit code first; the account (with any
+    // password chosen after entering the code) is created by POST /verify-otp.
+    // Unconfigured -> instant signup below (password required there).
     if (mailConfigured() || (await gmailAvailable(pool).catch(() => false))) {
+      if (password && password.length < 8) throw new HttpError(400, "Password must be at least 8 characters");
       const code = newOtpCode();
       await pool.query(
-        `INSERT INTO email_codes (email, name, password_hash, code_hash, expires_at, attempts)
-         VALUES ($1,$2,$3,$4, NOW() + INTERVAL '10 minutes', 0)
+        `INSERT INTO email_codes (email, name, password_hash, code_hash, expires_at, attempts, purpose)
+         VALUES ($1,$2,$3,$4, NOW() + INTERVAL '10 minutes', 0, 'signup')
          ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash,
-           code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0`,
-        [email, name, hashPassword(password), hashOtpCode(email, code)]
+           code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, purpose = 'signup'`,
+        [email, profile.name || name, password ? hashPassword(password) : null, hashOtpCode(email, code)]
       );
       try {
         await sendOtpEmail(email, code, pool);
@@ -324,10 +340,11 @@ function createAuthRouter(pool) {
       return res.status(201).json({ needsVerification: true, email });
     }
 
+    if (password.length < 8) throw new HttpError(400, "Password must be at least 8 characters");
     try {
       const { rows } = await pool.query(
-        `INSERT INTO users (email, display_name, password_hash) VALUES ($1,$2,$3) RETURNING *`,
-        [email, name, hashPassword(password)]
+        `INSERT INTO users (email, display_name, password_hash, age, avatar_emoji) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+        [email, profile.name || name, hashPassword(password), profile.age, profile.avatarEmoji ?? null]
       );
       setSessionCookie(req, res, rows[0].id);
       res.status(201).json({ user: publicUser(rows[0]) });
@@ -357,11 +374,34 @@ function createAuthRouter(pool) {
       await pool.query("UPDATE email_codes SET attempts = attempts + 1 WHERE email = $1", [email]);
       throw new HttpError(400, "Invalid code");
     }
+    // Login code: just sign the existing account in.
+    if ((pending.purpose || "signup") === "login") {
+      const { rows: users } = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
+      await pool.query("DELETE FROM email_codes WHERE email = $1", [email]);
+      if (!users[0]) throw new HttpError(404, "No account with this email yet. Create an account instead.");
+      setSessionCookie(req, res, users[0].id);
+      return res.json({ user: publicUser(users[0]) });
+    }
+
+    // Signup code: password is chosen after the code step (sent here, hashed now).
+    const profile = parseProfile(req.body || {});
+    const password = String(req.body?.password || "");
+    if (req.body?.confirmPassword !== undefined && String(req.body.confirmPassword) !== password) {
+      throw new HttpError(400, "Passwords do not match");
+    }
+    if (password && password.length < 8) throw new HttpError(400, "Password must be at least 8 characters");
+
     let user;
     try {
       const inserted = await pool.query(
-        `INSERT INTO users (email, display_name, password_hash) VALUES ($1,$2,$3) RETURNING *`,
-        [email, pending.name, pending.password_hash]
+        `INSERT INTO users (email, display_name, password_hash, age, avatar_emoji) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+        [
+          email,
+          profile.name || pending.name || "",
+          password ? hashPassword(password) : pending.password_hash,
+          profile.age,
+          profile.avatarEmoji ?? null,
+        ]
       );
       user = inserted.rows[0];
     } catch (err) {
@@ -391,6 +431,31 @@ function createAuthRouter(pool) {
     res.json({ ok: true });
   }));
 
+  router.post("/login-otp", wrap(async (req, res) => {
+    if (!(mailConfigured() || (await gmailAvailable(pool).catch(() => false)))) {
+      throw new HttpError(503, "Email codes are not enabled on this server yet. Use your password or Continue with Google.");
+    }
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!validEmail(email)) throw new HttpError(400, "Enter a valid email address");
+    const { rows } = await pool.query("SELECT id FROM users WHERE email = $1", [email]);
+    if (!rows[0]) throw new HttpError(404, "No account with this email yet. Create an account instead.");
+    const code = newOtpCode();
+    await pool.query(
+      `INSERT INTO email_codes (email, name, password_hash, code_hash, expires_at, attempts, purpose)
+       VALUES ($1,'',NULL,$2, NOW() + INTERVAL '10 minutes', 0, 'login')
+       ON CONFLICT (email) DO UPDATE SET password_hash = NULL, code_hash = EXCLUDED.code_hash,
+         expires_at = EXCLUDED.expires_at, attempts = 0, purpose = 'login'`,
+      [email, hashOtpCode(email, code)]
+    );
+    try {
+      await sendOtpEmail(email, code, pool);
+    } catch (err) {
+      await pool.query("DELETE FROM email_codes WHERE email = $1", [email]).catch(() => {});
+      throw new HttpError(502, `Could not send the login code: ${err.message}`);
+    }
+    res.json({ ok: true });
+  }));
+
   router.post("/login", wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
@@ -412,6 +477,35 @@ function createAuthRouter(pool) {
     const user = await currentUser(req);
     if (!user) throw new HttpError(401, "Not authenticated");
     res.json({ user: publicUser(user) });
+  }));
+
+  // Update the signed-in user's name / age / emoji avatar.
+  router.post("/profile", wrap(async (req, res) => {
+    const user = await currentUser(req);
+    if (!user) throw new HttpError(401, "Not authenticated");
+    const profile = parseProfile(req.body || {});
+    const sets = [];
+    const vals = [];
+    if (profile.name !== undefined) {
+      if (!profile.name) throw new HttpError(400, "Name is required");
+      vals.push(profile.name);
+      sets.push(`display_name = $${vals.length}`);
+    }
+    if (profile.age !== undefined) {
+      vals.push(profile.age);
+      sets.push(`age = $${vals.length}`);
+    }
+    if (profile.avatarEmoji !== undefined) {
+      vals.push(profile.avatarEmoji);
+      sets.push(`avatar_emoji = $${vals.length}`);
+    }
+    if (!sets.length) throw new HttpError(400, "Nothing to update");
+    vals.push(user.id);
+    const { rows } = await pool.query(
+      `UPDATE users SET ${sets.join(", ")}, updated_at = NOW() WHERE id = $${vals.length} RETURNING *`,
+      vals
+    );
+    res.json({ user: publicUser(rows[0]) });
   }));
 
   router.post("/forgot-password", (_req, res) => {
@@ -499,4 +593,4 @@ function createAuthRouter(pool) {
   return router;
 }
 
-module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw, gmailAvailable };
+module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw, gmailAvailable, parseProfile };

@@ -109,8 +109,14 @@ const auth = {
       write(STORAGE.currentUser, safe); return safe;
     }
   },
-  async verifyOtp({ email, otpCode } = {}) {
-    const data = await request("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email, code: otpCode }) });
+  async verifyOtp({ email, otpCode, name, age, avatarEmoji, password, confirmPassword } = {}) {
+    const body = { email, code: otpCode };
+    if (name !== undefined) body.name = name;
+    if (age !== undefined) body.age = age;
+    if (avatarEmoji !== undefined) body.avatarEmoji = avatarEmoji;
+    if (password !== undefined) body.password = password;
+    if (confirmPassword !== undefined) body.confirmPassword = confirmPassword;
+    const data = await request("/api/auth/verify-otp", { method: "POST", body: JSON.stringify(body) });
     if (data.user) {
       try { localStorage.setItem(STORAGE.currentUser, JSON.stringify(data.user)); } catch { /* ignore */ }
     }
@@ -128,6 +134,24 @@ const auth = {
     } catch {
       return false;
     }
+  },
+  async providers() {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/providers`);
+      return await res.json().catch(() => ({}));
+    } catch {
+      return {};
+    }
+  },
+  async loginWithOtp(email) {
+    return request("/api/auth/login-otp", { method: "POST", body: JSON.stringify({ email }) });
+  },
+  async updateProfile(profile) {
+    const data = await request("/api/auth/profile", { method: "POST", body: JSON.stringify(profile) });
+    if (data.user) {
+      try { localStorage.setItem(STORAGE.currentUser, JSON.stringify(data.user)); } catch { /* ignore */ }
+    }
+    return data.user || data;
   },
   async loginWithProvider(provider, returnTo = "/") {
     window.location.href = `${API_BASE}/api/auth/${provider}?returnTo=${encodeURIComponent(returnTo)}`;

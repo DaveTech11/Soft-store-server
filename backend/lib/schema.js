@@ -109,6 +109,10 @@ async function ensureSchema(pool) {
       attempts INT NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+  await pool.query(`ALTER TABLE email_codes ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'signup'`);
+  await pool.query(`ALTER TABLE email_codes ALTER COLUMN password_hash DROP NOT NULL`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS age INT`);
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_emoji TEXT`);
 
   // owner's Gmail refresh token (captured when the owner signs in with Google
   // and grants gmail.send) — used to send OTP mail via the Gmail API (HTTPS,
