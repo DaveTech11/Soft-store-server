@@ -36,7 +36,17 @@ export async function loadApps(params, demo = []) {
   try {
     const data = await fetchApps(clean);
     if (data.items?.length || Number(params.offset) > 0) {
-      return { items: data.items.map(fromBackend), nextOffset: data.nextOffset ?? null, source: "backend" };
+      const backendItems = (data.items || []).map(fromBackend);
+      // First page: real hosted apps first, then the built-in catalog below
+      // them (games/social links) — later pages are backend-only.
+      if (Number(params.offset) > 0 || !backendItems.length) {
+        return { items: backendItems, nextOffset: data.nextOffset ?? null, source: "backend" };
+      }
+      const titles = new Set(backendItems.map((a) => String(a.name).toLowerCase()));
+      const demoItems = demoFilter(demo, params)
+        .filter((p) => !titles.has(String(p.name).toLowerCase()))
+        .map(fromDemo);
+      return { items: [...backendItems, ...demoItems], nextOffset: data.nextOffset ?? null, source: "mixed" };
     }
   } catch {
     // backend unreachable — fall through to the samples
