@@ -1,0 +1,8 @@
+{
+  "appId": "com.softstore.app",
+  "appName": "Soft Store",
+  "webDir": "frontend/dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

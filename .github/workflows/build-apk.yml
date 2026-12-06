@@ -1,0 +1,61 @@
+name: Build Android APK
+
+# Every push to main rebuilds the APK. Download it from the run's
+# "SoftStore-APK" artifact (Actions tab -> latest run -> Artifacts).
+# To point the APK at your live backend, set a repository variable:
+#   Settings -> Secrets and variables -> Actions -> Variables -> API_URL
+# e.g. API_URL=https://soft-store.onrender.com
+# Leave it unset to build the standalone (demo catalog) APK.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Android SDK 36
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install JS dependencies (root Capacitor + frontend)
+        run: |
+          npm install
+          npm --prefix frontend install
+
+      - name: Build website (bundled into the APK)
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
+        run: npm run build
+
+      - name: Sync web assets into the Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoftStore-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

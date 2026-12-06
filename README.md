@@ -64,3 +64,19 @@ included) and deletes then flow main backend → storage server → Telegram.
 See `storage-server/README.md`. `render.yaml` now defines both services.
 
 **Publishing backend requirement:** the current API exposes app uploads only behind the global `ADMIN_KEY` and does not have per-user developer authentication/ownership. The developer profile in this update is therefore a local UI profile only; it does not grant publishing permission and does not upload APKs. Before enabling real uploads, add server-side developer registration/login, authenticated developer sessions, per-developer app ownership, and server-side validation for a JPEG cover image that is exactly 1028 × 720 pixels. Do not expose `ADMIN_KEY` in frontend code.
+
+## Android APK (built by GitHub Actions)
+
+The `android/` Capacitor project lives in this repo. **Every push to `main`
+rebuilds the APK automatically** (`.github/workflows/build-apk.yml`):
+Actions tab → latest run → download the `SoftStore-APK` artifact.
+
+To point the APK at your live backend, set a repository variable
+(Settings → Secrets and variables → Actions → Variables):
+
+```
+API_URL=https://soft-store.onrender.com
+```
+
+then push (or run the workflow manually) — the downloaded APK will talk to
+that backend. Local build: `npx cap sync android && cd android && ./gradlew assembleDebug`.
