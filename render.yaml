@@ -1,0 +1,57 @@
+# Soft Store on Render: the website+API service, plus the standalone
+# storage server (Telegram file storage) with its own database.
+# Bots/channels for storage are managed in the storage server's /admin page
+# at runtime — no env edits needed after first deploy.
+services:
+  - type: web
+    name: soft-store
+    runtime: node
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: soft-store-db, property: connectionString }
+      - key: ADMIN_KEY          # secret for admin API calls
+        sync: false
+      - key: VITE_ADMIN_KEY     # must equal ADMIN_KEY (the Admin page reads it at build time)
+        sync: false
+      # Link to the storage server below (set both):
+      - key: STORAGE_SERVICE_URL   # e.g. https://soft-store-storage.onrender.com
+        sync: false
+      - key: STORAGE_SERVICE_KEY   # must equal SERVICE_KEY on soft-store-storage
+        sync: false
+      # Legacy direct-to-Telegram fallback (only used when STORAGE_SERVICE_URL is unset,
+      # or kept alongside it for files uploaded before the switch):
+      - key: TELEGRAM_BOT_TOKENS
+        sync: false
+      - key: TELEGRAM_CHAT_IDS
+        sync: false
+      - key: PUBLIC_URL         # e.g. https://soft-store.onrender.com
+        sync: false
+  - type: web
+    name: soft-store-storage
+    runtime: node
+    buildCommand: npm --prefix storage-server install
+    startCommand: node storage-server/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: soft-store-storage-db, property: connectionString }
+      - key: SERVICE_KEY        # shared secret with the main backend (STORAGE_SERVICE_KEY)
+        sync: false
+      - key: STORAGE_ADMIN_KEY  # login for the /admin page on this service
+        sync: false
+      # Optional one-time seed (only while the DB config row is empty):
+      - key: TELEGRAM_BOT_TOKENS
+        sync: false
+      - key: TELEGRAM_CHAT_IDS
+        sync: false
+databases:
+  - name: soft-store-db
+    plan: free
+  # Second database for the storage server. If your Render plan allows only
+  # one free database, point soft-store-storage at any Postgres (Supabase,
+  # Neon, …) and delete this block.
+  - name: soft-store-storage-db
+    plan: free

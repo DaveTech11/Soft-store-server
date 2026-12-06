@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soft Store — Storage Admin</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#0b0d10; color:#e8eef5; }
+  main { max-width:760px; margin:0 auto; padding:24px 20px 48px; }
+  h1 { font-size:1.4rem; margin:0 0 4px; }
+  .sub { color:#93a1b0; margin:0 0 20px; font-size:.9rem; }
+  .card { background:#151a20; border:1px solid #222b35; border-radius:14px; padding:18px; margin-bottom:16px; }
+  h2 { margin:0 0 10px; font-size:1rem; }
+  label { display:block; font-size:.8rem; color:#93a1b0; margin:10px 0 4px; }
+  input[type=text], input[type=password] { width:100%; padding:11px 12px; border-radius:10px; border:1px solid #2b3542; background:#0e1218; color:#e8eef5; font-size:.95rem; }
+  input:focus { outline:2px solid #5cc8ff55; border-color:#5cc8ff; }
+  button { background:#5cc8ff; color:#08131a; border:0; font-weight:600; padding:11px 18px; border-radius:10px; cursor:pointer; font-size:.92rem; }
+  button.ghost { background:transparent; color:#5cc8ff; border:1px solid #2f3d4c; padding:8px 14px; }
+  button.danger { background:transparent; color:#ef6b5c; border:1px solid #4a2b27; padding:6px 12px; font-size:.82rem; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid #202832; }
+  .row:last-child { border-bottom:0; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.88rem; }
+  .muted { color:#93a1b0; font-size:.85rem; }
+  .ok { color:#5fd08a; } .err { color:#ef6b5c; } .warn { color:#f0b54b; }
+  #msg { min-height:1.4em; margin:12px 0; font-size:.9rem; }
+  table { width:100%; border-collapse:collapse; font-size:.85rem; }
+  th,td { text-align:left; padding:7px 6px; border-bottom:1px solid #202832; }
+  th { color:#93a1b0; font-weight:600; }
+  .pill { display:inline-block; padding:2px 9px; border-radius:999px; background:#1f2731; font-size:.75rem; }
+  .flex { display:flex; gap:10px; align-items:flex-end; } .flex > div { flex:1; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Soft Store — Storage Admin</h1>
+  <p class="sub">Add bot tokens and Telegram channel IDs here. Changes apply instantly — no redeploy, no env editing.</p>
+
+  <section class="card" id="keyCard">
+    <h2>Admin key</h2>
+    <label for="key">STORAGE_ADMIN_KEY</label>
+    <div class="flex">
+      <div><input id="key" type="password" autocomplete="current-password" placeholder="Storage admin key"></div>
+      <button id="connectBtn" type="button">Connect</button>
+    </div>
+    <p class="muted">Kept in this tab only (sessionStorage). Never shared with the main store.</p>
+  </section>
+
+  <div id="app" class="hidden">
+    <p id="msg" role="status"></p>
+
+    <section class="card">
+      <h2>Storage status</h2>
+      <div id="stats" class="muted">Loading…</div>
+    </section>
+
+    <section class="card">
+      <h2>Bots <span class="pill" id="botCount">0</span></h2>
+      <p class="muted">Create bots with @BotFather. Every bot must be an <strong>admin</strong> (post + delete messages) in every channel below. Tokens are shown masked and saved in this server's database.</p>
+      <div id="bots"></div>
+      <label for="botToken">Add a bot token</label>
+      <div class="flex">
+        <div><input id="botToken" type="text" class="mono" placeholder="123456789:AAE…"></div>
+        <button id="addBotBtn" type="button">Add bot</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Channels <span class="pill" id="chatCount">0</span></h2>
+      <p class="muted">Private channels work best. Get the id (<span class="mono">-100…</span>) by forwarding a channel post to @RawDataBot. More channels = more upload headroom.</p>
+      <div id="chats"></div>
+      <label for="chatId">Add a channel id</label>
+      <div class="flex">
+        <div><input id="chatId" type="text" class="mono" placeholder="-1001234567890"></div>
+        <button id="addChatBtn" type="button">Add channel</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Recent files</h2>
+      <div id="files" class="muted">Loading…</div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const keyInput = $("key");
+keyInput.value = sessionStorage.getItem("ss_admin_key") || "";
+
+function msg(text, cls) {
+  const el = $("msg");
+  el.textContent = text || "";
+  el.className = cls || "";
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { "Content-Type": "application/json", "x-admin-key": keyInput.value.trim(), ...(opts && opts.headers) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || ("Request failed (" + res.status + ")"));
+  return data;
+}
+
+function fmtBytes(n) {
+  if (!Number.isFinite(n) || n <= 0) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.min(u.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+  const v = n / Math.pow(1024, i);
+  return (v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)) + " " + u[i];
+}
+
+async function loadAll() {
+  const [cfg, stats] = await Promise.all([
+    api("/admin/config").catch((e) => { throw e; }),
+    api("/admin/stats").catch(() => null),
+  ]);
+  renderConfig(cfg);
+  if (stats) {
+    $("stats").innerHTML =
+      "<div class='row'><span>Telegram pool</span><span class='" + (cfg.telegramReady ? "ok" : "warn") + "'>" +
+      (cfg.telegramReady ? "Ready — uploads will work" : "Not ready — add at least 1 bot and 1 channel") + "</span></div>" +
+      "<div class='row'><span>Files stored</span><span>" + stats.files + " (" + fmtBytes(stats.bytes) + ")</span></div>" +
+      "<div class='row'><span>Downloads served</span><span>" + stats.downloads + "</span></div>";
+  }
+  loadFiles();
+}
+
+function renderConfig(cfg) {
+  $("botCount").textContent = cfg.bots.length;
+  $("chatCount").textContent = cfg.chatIds.length;
+  $("bots").innerHTML = cfg.bots.length
+    ? cfg.bots.map((b) =>
+        "<div class='row'><span class='mono'>" + b.masked + " <span class='muted'>(id " + b.id + ")</span></span>" +
+        "<button class='danger' data-del-bot='" + b.id + "'>Remove</button></div>").join("")
+    : "<p class='muted'>No bots yet.</p>";
+  $("chats").innerHTML = cfg.chatIds.length
+    ? cfg.chatIds.map((c) =>
+        "<div class='row'><span class='mono'>" + c + "</span>" +
+        "<button class='danger' data-del-chat='" + c + "'>Remove</button></div>").join("")
+    : "<p class='muted'>No channels yet.</p>";
+  document.querySelectorAll("[data-del-bot]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      try { renderConfig(await api("/admin/config/bots/" + btn.dataset.delBot, { method: "DELETE" })); msg("Bot removed. Files uploaded by it can no longer be opened.", "warn"); loadAll(); }
+      catch (e) { msg(e.message, "err"); }
+    }));
+  document.querySelectorAll("[data-del-chat]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      try { renderConfig(await api("/admin/config/channels/" + encodeURIComponent(btn.dataset.delChat), { method: "DELETE" })); msg("Channel removed.", "ok"); loadAll(); }
+      catch (e) { msg(e.message, "err"); }
+    }));
+}
+
+async function loadFiles() {
+  try {
+    const data = await api("/files?limit=15");
+    $("files").innerHTML = data.items && data.items.length
+      ? "<table><tr><th>Name</th><th>Kind</th><th>Size</th><th>Downloads</th></tr>" +
+        data.items.map((f) => "<tr><td>" + escapeHtml(f.name) + "</td><td>" + escapeHtml(f.kind) + "</td><td>" + fmtBytes(f.size) + "</td><td>" + f.downloads + "</td></tr>").join("") +
+        "</table>"
+      : "<p class='muted'>No files stored yet. Uploads arrive here when the main store publishes an app.</p>";
+  } catch {
+    $("files").textContent = "Could not list files.";
+  }
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+$("connectBtn").addEventListener("click", async () => {
+  if (!keyInput.value.trim()) { msg("Enter the storage admin key first.", "err"); return; }
+  sessionStorage.setItem("ss_admin_key", keyInput.value.trim());
+  try {
+    await loadAll();
+    $("app").classList.remove("hidden");
+    msg("Connected. Changes here apply instantly to uploads.", "ok");
+  } catch (e) {
+    msg("Connect failed: " + e.message, "err");
+  }
+});
+
+$("addBotBtn").addEventListener("click", async () => {
+  const token = $("botToken").value.trim();
+  if (!token) return;
+  try {
+    const out = await api("/admin/config/bots", { method: "POST", body: JSON.stringify({ token }) });
+    $("botToken").value = "";
+    renderConfig(out);
+    msg("Bot added" + (out.addedBot ? " — @" + out.addedBot.username : "") + ". Make sure it is an admin in every channel.", "ok");
+    loadAll();
+  } catch (e) { msg(e.message, "err"); }
+});
+
+$("addChatBtn").addEventListener("click", async () => {
+  const chatId = $("chatId").value.trim();
+  if (!chatId) return;
+  try {
+    renderConfig(await api("/admin/config/channels", { method: "POST", body: JSON.stringify({ chatId }) }));
+    $("chatId").value = "";
+    msg("Channel added.", "ok");
+    loadAll();
+  } catch (e) { msg(e.message, "err"); }
+});
+
+if (keyInput.value) $("connectBtn").click();
+</script>
+</body>
+</html>
