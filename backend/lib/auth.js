@@ -173,6 +173,9 @@ async function sendOtpEmail(email, code) {
       host: e.SMTP_HOST,
       port,
       secure: port === 465,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
       auth: { user: e.SMTP_USER, pass: e.SMTP_PASS },
     });
     await transport.sendMail({ from: displayFrom, to: email, subject, text, html });
