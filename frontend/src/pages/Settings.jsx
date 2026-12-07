@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Trash2, Sparkles, Camera, User, AlertTriangle, Search, X, Smartphone, Download, RefreshCw, Wifi, HardDrive, Info, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Trash2, Sparkles, Camera, User, AlertTriangle, Search, X, Smartphone, Download, RefreshCw, Wifi, HardDrive, Info, CheckCircle2, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/api/client";
@@ -12,7 +12,12 @@ import {
 } from "@/lib/install";
 import pkgJson from "../../package.json";
 import { getSetting, setSetting } from "@/lib/settings";
+import { isAdminUser } from "@/lib/adminEmails";
 import SettingsNav, { SETTINGS_NAV } from "@/components/xgpt/SettingsNav";
+
+// The store owner's account: Settings shows the Admin entry only for this
+// email (or any account the backend marks role=admin / VITE_ADMIN_EMAILS).
+const OWNER_EMAIL = "eze464761@gmail.com";
 
 const FONT_SIZES = [
   { key: "sm", label: "Small" },
@@ -386,6 +391,17 @@ export default function Settings() {
                     </div>
                   </div>
                 </Link>
+                {(user?.email?.toLowerCase() === OWNER_EMAIL || isAdminUser(user)) && (
+                  <Link to="/admin" className="flex items-center gap-4 rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-5 transition-colors hover:bg-violet-500/10">
+                    <div className="grid h-10 w-10 place-items-center rounded-2xl bg-violet-500/20">
+                      <Shield className="h-5 w-5 text-violet-300" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-white">Admin dashboard</p>
+                      <p className="text-xs text-neutral-400">Add many apps, upload APKs and manage the store</p>
+                    </div>
+                  </Link>
+                )}
                 <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                   <div className="grid h-10 w-10 place-items-center rounded-2xl bg-white/10">
                     <Download className="h-5 w-5 text-white" />

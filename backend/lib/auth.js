@@ -86,6 +86,14 @@ function readCookie(req, name) {
   return null;
 }
 
+function isAdminEmail(email) {
+  const list = String(process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(String(email || "").trim().toLowerCase());
+}
+
 function publicUser(r) {
   return {
     id: r.id,
@@ -96,7 +104,7 @@ function publicUser(r) {
     picture: r.picture_url || null,
     age: r.age ?? null,
     avatarEmoji: r.avatar_emoji || null,
-    role: r.role || "user",
+    role: isAdminEmail(r.email) ? "admin" : r.role || "user",
     authProvider: r.google_sub ? "google" : "email",
     created_date: r.created_at,
   };
@@ -606,4 +614,4 @@ function createAuthRouter(pool) {
   return router;
 }
 
-module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw, gmailAvailable, parseProfile };
+module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw, gmailAvailable, parseProfile, isAdminEmail, publicUser };

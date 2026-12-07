@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 process.env.SESSION_SECRET = "test-secret";
-const { hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw } = require("../lib/auth");
+const { hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw, isAdminEmail, publicUser } = require("../lib/auth");
 
 test("password hash verifies and rejects wrong passwords", () => {
   const stored = hashPassword("correct horse battery");
@@ -55,4 +55,16 @@ test("gmail raw message carries sender, subject and code", () => {
   assert.ok(decoded.includes("multipart/alternative"));
   // bodies are base64 parts; decode whole message check via part presence
   assert.ok(Buffer.from(decoded, "utf8").length > 200);
+});
+
+test("owner email from ADMIN_EMAILS gets admin role in publicUser", () => {
+  const saved = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = "eze464761@gmail.com, other@example.com";
+  delete process.env.ADMIN_EMAIL;
+  assert.equal(isAdminEmail("EZE464761@gmail.com"), true);
+  assert.equal(isAdminEmail("someone@else.com"), false);
+  assert.equal(publicUser({ email: "eze464761@gmail.com", role: "user" }).role, "admin");
+  assert.equal(publicUser({ email: "someone@else.com", role: "user" }).role, "user");
+  if (saved === undefined) delete process.env.ADMIN_EMAILS;
+  else process.env.ADMIN_EMAILS = saved;
 });
