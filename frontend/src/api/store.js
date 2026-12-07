@@ -64,3 +64,11 @@ export async function fetchHealth() {
     return { ok: false, status: 0, data: {} };
   }
 }
+
+// House ads (admin-managed promos served by the backend).
+export const fetchAds = (position = "home") =>
+  get(`/api/store/ads?position=${encodeURIComponent(position)}&limit=3`);
+
+export function trackAd(id, kind) {
+  fetch(`${API_BASE}/api/store/ads/${id}/${kind}`, { method: "POST", keepalive: true }).catch(() => {});
+}

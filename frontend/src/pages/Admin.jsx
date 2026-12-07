@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { api } from "@/api/client";
-import { Menu, Users, MessageSquare, Code2, Star, Activity, Shield, AlertCircle, TrendingUp, Smartphone, ExternalLink, Save, Copy, Check, Plus, Trash2, Upload, Layers } from "lucide-react";
+import { Menu, Users, MessageSquare, Code2, Star, Activity, Shield, AlertCircle, TrendingUp, Smartphone, ExternalLink, Save, Copy, Check, Plus, Trash2, Upload, Layers, Megaphone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, CartesianGrid } from "recharts";
 import Sidebar from "@/components/xgpt/Sidebar";
@@ -529,6 +529,179 @@ function BulkAppsCard({ adminKey, onKeyChange }) {
   );
 }
 
+function AdsPanel({ adminKey }) {
+  const [ads, setAds] = useState([]);
+  const [title, setTitle] = useState("");
+  const [subtitle, setSubtitle] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [position, setPosition] = useState("home");
+  const [active, setActive] = useState(true);
+  const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+  const [imageFile, setImageFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const inputCls =
+    "h-10 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-xs text-neutral-200 outline-none focus:border-white/25 [color-scheme:dark]";
+
+  const load = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/ads`, { headers: { "x-admin-key": adminKey } });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.message || `Request failed (${res.status})`);
+      setAds(d.ads || []);
+    } catch (e) {
+      toast({ title: "Could not load ads", description: e.message });
+    }
+  };
+
+  useEffect(() => {
+    if (adminKey) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminKey]);
+
+  const create = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("title", title);
+      fd.append("subtitle", subtitle);
+      fd.append("linkUrl", linkUrl);
+      fd.append("position", position);
+      fd.append("active", active ? "true" : "false");
+      if (startsAt) fd.append("startsAt", new Date(startsAt).toISOString());
+      if (endsAt) fd.append("endsAt", new Date(endsAt).toISOString());
+      if (imageFile) fd.append("image", imageFile);
+      const res = await fetch(`${API_BASE}/api/admin/ads`, {
+        method: "POST",
+        headers: { "x-admin-key": adminKey },
+        body: fd,
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.message || `Request failed (${res.status})`);
+      toast({ title: "Ad created" });
+      setTitle("");
+      setSubtitle("");
+      setLinkUrl("");
+      setStartsAt("");
+      setEndsAt("");
+      setImageFile(null);
+      await load();
+    } catch (err) {
+      toast({ title: "Could not create ad", description: err.message });
+    }
+    setBusy(false);
+  };
+
+  const toggle = async (ad) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/ads/${ad.id}`, {
+        method: "PUT",
+        headers: { "x-admin-key": adminKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ active: !ad.active }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.message || `Request failed (${res.status})`);
+      setAds((list) => list.map((a) => (a.id === ad.id ? d : a)));
+    } catch (e) {
+      toast({ title: "Could not update ad", description: e.message });
+    }
+  };
+
+  const remove = async (ad) => {
+    if (!window.confirm(`Delete ad "${ad.title}"?`)) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/ads/${ad.id}`, {
+        method: "DELETE",
+        headers: { "x-admin-key": adminKey },
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.message || `Request failed (${res.status})`);
+      setAds((list) => list.filter((a) => a.id !== ad.id));
+    } catch (e) {
+      toast({ title: "Could not delete ad", description: e.message });
+    }
+  };
+
+  if (!adminKey) return null;
+
+  return (
+    <GlassCard className="mb-6">
+      <div className="mb-2 flex items-center gap-2">
+        <Megaphone className="h-4 w-4 text-amber-400" />
+        <h2 className="text-sm font-medium text-neutral-200">Advertisements</h2>
+      </div>
+      <p className="mb-4 text-[11px] leading-5 text-neutral-500">
+        Your own house ads: create one with an image (optional) and a link, choose Home or App page,
+        and watch impressions/clicks count here. Pause or delete any ad anytime.
+      </p>
+
+      <form onSubmit={create} className="grid gap-2 sm:grid-cols-2">
+        <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ad title" className={inputCls} />
+        <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Subtitle (optional)" className={inputCls} />
+        <input required value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="Link URL (https://…)" className={`${inputCls} sm:col-span-2`} />
+        <select value={position} onChange={(e) => setPosition(e.target.value)} className={inputCls} aria-label="Ad position">
+          <option value="home" className="bg-[#141416]">Home page</option>
+          <option value="detail" className="bg-[#141416]">App detail page</option>
+        </select>
+        <label className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-xs text-neutral-300">
+          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-3.5 w-3.5 rounded border-white/20 bg-transparent" />
+          Active now
+        </label>
+        <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className={inputCls} aria-label="Starts at (optional)" />
+        <input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className={inputCls} aria-label="Ends at (optional)" />
+        <label className="block sm:col-span-2">
+          <span className="mb-1 block text-[11px] text-neutral-500">Ad image (optional, PNG/JPG/WebP)</span>
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+            className="block w-full text-xs text-neutral-400 file:mr-2 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-xs file:text-white"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={busy}
+          className="flex h-10 items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-medium text-neutral-900 hover:bg-neutral-200 disabled:opacity-60 sm:col-span-2"
+        >
+          <Megaphone className="h-3.5 w-3.5" /> {busy ? "Creating…" : "Create ad"}
+        </button>
+      </form>
+
+      <div className="mt-4 space-y-2">
+        {ads.map((ad) => (
+          <div key={ad.id} className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2">
+            {ad.imageUrl ? (
+              <img src={ad.imageUrl} alt="" className="h-12 w-20 shrink-0 rounded-lg object-cover" loading="lazy" />
+            ) : (
+              <div className="grid h-12 w-20 shrink-0 place-items-center rounded-lg bg-white/10 text-sm font-bold text-neutral-300">
+                {(ad.title || "A").charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-neutral-200">{ad.title}</p>
+              <p className="truncate text-[11px] text-neutral-500">
+                {ad.position} · {ad.impressions} impressions · {ad.clicks} clicks{ad.active ? "" : " · paused"}
+              </p>
+            </div>
+            <button
+              onClick={() => toggle(ad)}
+              className="shrink-0 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-neutral-300 hover:bg-white/5"
+            >
+              {ad.active ? "Pause" : "Resume"}
+            </button>
+            <button onClick={() => remove(ad)} className="shrink-0 text-neutral-600 hover:text-red-400" title="Delete ad">
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+        {ads.length === 0 && <p className="py-4 text-center text-xs text-neutral-600">No ads yet — create your first one above.</p>}
+      </div>
+    </GlassCard>
+  );
+}
+
 export default function Admin() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState(null);
@@ -685,6 +858,8 @@ export default function Admin() {
               try { sessionStorage.setItem("ss_admin_key", k); } catch { /* ignore */ }
             }}
           />
+
+          <AdsPanel adminKey={catalogKey} />
 
           {/* Stat cards */}
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

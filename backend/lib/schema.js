@@ -125,6 +125,26 @@ async function ensureSchema(pool) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+  // house ads (admin-managed promo slots) — see lib/ads.js
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ads (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      title TEXT NOT NULL,
+      subtitle TEXT NOT NULL DEFAULT '',
+      link_url TEXT NOT NULL,
+      image_file_id UUID,
+      image_url TEXT,
+      position TEXT NOT NULL DEFAULT 'home',
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      starts_at TIMESTAMPTZ,
+      ends_at TIMESTAMPTZ,
+      impressions BIGINT NOT NULL DEFAULT 0,
+      clicks BIGINT NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS ads_position_active_idx ON ads (position, active, created_at DESC)`);
+
   // optional: faster search (needs permission to create extensions)
   try {
     await pool.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);

@@ -33,6 +33,7 @@ const { createFilesRouter } = require("./lib/files");
 const { createStoreRouter } = require("./lib/store");
 const { createAdminRouter } = require("./lib/admin");
 const { createAuthRouter } = require("./lib/auth");
+const { createPublicAdsRouter, createAdminAdsRouter } = require("./lib/ads");
 const { ensureSchema } = require("./lib/schema");
 const { isAdmin, requestContext, securityHeaders, corsOptions, rateLimit } = require("./lib/http");
 
@@ -103,6 +104,12 @@ if (telegram) {
 
 // Accounts work regardless of file-storage mode.
 app.use("/api/auth", createAuthRouter(pool));
+
+// House ads: public reads/counters always on; admin CRUD needs storage for images.
+app.use("/api/store/ads", createPublicAdsRouter(pool));
+if (telegram) {
+  app.use("/api/admin/ads", createAdminAdsRouter(pool, telegram));
+}
 
 // Liveness: the process is up. Readiness: the database answers.
 // /health keeps Render happy (200 only when the DB checks out); /health/live

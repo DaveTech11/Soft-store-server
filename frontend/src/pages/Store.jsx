@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import TopCharts from "@/components/store/TopCharts";
 import PreviewRail from "@/components/store/PreviewRail";
+import AdBanner from "@/components/store/AdBanner";
 import {
   Search, Home, Gamepad2, Grid3X3, BookOpen, Download, Crown, User,
   Star, MoreVertical, ArrowRight, Smartphone, ShieldCheck, Zap, Code2,
@@ -161,6 +162,8 @@ export default function Store() {
               {categories.map(([name, Icon])=><button key={name} onClick={()=>setCategory(name)} className={`rounded-2xl border p-4 text-left transition ${category===name ? "border-white/20 bg-white/10" : "border-white/[0.07] bg-[#111113] hover:bg-white/5"}`}><Icon className="h-5 w-5 text-neutral-300"/><p className="mt-3 text-sm font-medium">{name}</p></button>)}
             </div>
           </section>
+
+          <AdBanner position="home" />
 
           <section id="apps" className="mt-10">
             <div className="mb-4 flex items-end justify-between">

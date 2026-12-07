@@ -10,6 +10,7 @@ import RatingSummary from "@/components/store/RatingSummary";
 import { ReviewForm, ReviewList } from "@/components/store/Reviews";
 import { AppIcon } from "@/components/store/AppCard";
 import InstallHelp from "@/components/store/InstallHelp";
+import AdBanner from "@/components/store/AdBanner";
 import { getDownloaded, recordDownloaded, platform, isNativePlatform, downloadApkFile } from "@/lib/install";
 import { loadApps } from "@/lib/catalog";
 
@@ -286,6 +287,8 @@ export default function AppDetail() {
       </div>
 
       <section className="mt-6"><Screenshots shots={app.screenshots} name={app.name} /></section>
+
+      <AdBanner position="detail" />
 
       <section className="mt-8">
         <SectionTitle onArrow={() => setExpanded(!expanded)} open={expanded} label={expanded ? "Show less" : "Read more"}>About this app</SectionTitle>
