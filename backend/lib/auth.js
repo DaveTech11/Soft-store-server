@@ -303,7 +303,9 @@ function createAuthRouter(pool) {
   // Brute-force brakes: tight caps on credential endpoints, keyed by IP+email
   // where the email is the guessing target. In-memory per instance — enough
   // to make online guessing useless (passwords are also scrypt-hashed).
-  const byEmail = (req) => `${req.ip || "unknown"}|${String(req.body?.email || "").trim().toLowerCase()}`;
+  // Keyed by account email (not IP): Render's edge can rotate source IPs
+  // between requests, which would defeat IP-only buckets for targeted attacks.
+  const byEmail = (req) => String(req.body?.email || "").trim().toLowerCase();
   const loginLimit = rateLimit({ max: 10, windowMs: 15 * 60000, keyFn: byEmail });
   const registerLimit = rateLimit({ max: 5, windowMs: 15 * 60000 });
   const otpSendLimit = rateLimit({ max: 5, windowMs: 15 * 60000, keyFn: byEmail });
