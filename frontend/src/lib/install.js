@@ -192,6 +192,22 @@ export function isNativePlatform() {
 }
 
 export async function downloadApkFile(url, filename, onProgress) {
+  // Native path: Android DownloadManager saves straight to the public
+  // Downloads folder and the WebView never navigates away.
+  const plugin = window.Capacitor?.Plugins?.ApkDownloader;
+  if (isNativePlatform() && plugin?.download) {
+    const started = await plugin.download({ url, filename });
+    const id = started?.id;
+    if (id == null) throw new Error("native download did not start");
+    for (let i = 0; i < 900; i++) {
+      const st = await plugin.status({ id });
+      if (onProgress && typeof st?.progress === "number") onProgress(st.progress);
+      if (st?.status === 8) return id; // STATUS_SUCCESSFUL
+      if (st?.status === 16) throw new Error("download failed"); // STATUS_FAILED
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    throw new Error("download timed out");
+  }
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Download failed (${res.status})`);
   const total = Number(res.headers.get("content-length") || 0);
