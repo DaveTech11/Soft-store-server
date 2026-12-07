@@ -34,6 +34,7 @@ const { createStoreRouter } = require("./lib/store");
 const { createAdminRouter } = require("./lib/admin");
 const { createAuthRouter } = require("./lib/auth");
 const { createPublicAdsRouter, createAdminAdsRouter } = require("./lib/ads");
+const { createDeveloperRouter } = require("./lib/developer");
 const { ensureSchema } = require("./lib/schema");
 const { isAdmin, requestContext, securityHeaders, corsOptions, rateLimit } = require("./lib/http");
 
@@ -104,6 +105,9 @@ if (telegram) {
 
 // Accounts work regardless of file-storage mode.
 app.use("/api/auth", createAuthRouter(pool));
+
+// Developer accounts + submissions (pending review; needs storage for uploads).
+app.use("/api/store/developer", createDeveloperRouter(pool, telegram));
 
 // House ads: public reads/counters always on; admin CRUD needs storage for images.
 app.use("/api/store/ads", createPublicAdsRouter(pool));

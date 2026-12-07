@@ -40,7 +40,7 @@ const FIELDS = {
   website: (v) => (v ? String(v).slice(0, 300) : null),
   privacyPolicyUrl: (v) => (v ? String(v).slice(0, 300) : null),
   status: (v) => {
-    if (!["draft", "published"].includes(v)) throw new HttpError(400, 'status must be "draft" or "published"');
+    if (!["draft", "pending", "published", "rejected"].includes(v)) throw new HttpError(400, 'status must be "draft", "pending", "published" or "rejected"');
     return v;
   },
   featured: (v) => v === true || v === "true",

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Trash2, Sparkles, Camera, User, AlertTriangle, Search, X, Smartphone, Download, RefreshCw, Wifi, HardDrive, Info, CheckCircle2, Shield } from "lucide-react";
+import { ArrowLeft, Trash2, Sparkles, Camera, User, AlertTriangle, Search, X, Smartphone, Download, RefreshCw, Wifi, HardDrive, Info, CheckCircle2, Shield, Hammer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/api/client";
@@ -399,6 +399,17 @@ export default function Settings() {
                     <div className="flex-1">
                       <p className="text-sm font-medium text-white">Admin dashboard</p>
                       <p className="text-xs text-neutral-400">Add many apps, upload APKs and manage the store</p>
+                    </div>
+                  </Link>
+                )}
+                {user && (
+                  <Link to="/developer" className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition-colors hover:bg-white/[0.06]">
+                    <div className="grid h-10 w-10 place-items-center rounded-2xl bg-white/10">
+                      <Hammer className="h-5 w-5 text-white" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-white">Developer studio</p>
+                      <p className="text-xs text-neutral-400">Publish your own apps for free</p>
                     </div>
                   </Link>
                 )}

@@ -125,6 +125,19 @@ async function ensureSchema(pool) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+  // developer accounts (free profiles; submissions go through review)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS developers (
+      user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      display_name TEXT NOT NULL DEFAULT '',
+      website TEXT,
+      photo_file_id UUID,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+  await pool.query(`ALTER TABLE apps ADD COLUMN IF NOT EXISTS developer_id UUID REFERENCES users(id) ON DELETE SET NULL`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS apps_developer_idx ON apps (developer_id, created_at DESC)`);
+
   // house ads (admin-managed promo slots) — see lib/ads.js
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ads (

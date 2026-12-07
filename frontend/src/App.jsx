@@ -13,6 +13,7 @@ import Premium from './pages/Premium';
 import Codex from './pages/Code';
 import Artifacts from './pages/Artifacts';
 import Admin from './pages/Admin';
+import Developer from './pages/Developer';
 import AppDetail from './pages/AppDetail';
 import Apps from './pages/Apps';
 import Search from './pages/Search';
@@ -42,6 +43,7 @@ const AuthenticatedApp = () => (
     <Route path="/codex" element={<Codex />} />
     <Route path="/artifacts" element={<Artifacts />} />
     <Route path="/admin" element={<Admin />} />
+    <Route path="/developer" element={<Developer />} />
     <Route path="*" element={<PageNotFound />} />
   </Routes>
 );

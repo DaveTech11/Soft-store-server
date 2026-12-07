@@ -305,6 +305,13 @@ function googleConfigured() {
   return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
+async function sessionUser(pool, req) {
+  const payload = verifyToken(readCookie(req, COOKIE));
+  if (!payload?.uid) return null;
+  const { rows } = await pool.query("SELECT * FROM users WHERE id = $1", [payload.uid]);
+  return rows[0] || null;
+}
+
 function createAuthRouter(pool) {
   const router = express.Router();
 
@@ -321,12 +328,7 @@ function createAuthRouter(pool) {
   const resendLimit = rateLimit({ max: 3, windowMs: 15 * 60000, keyFn: byEmail });
   const forgotLimit = rateLimit({ max: 5, windowMs: 15 * 60000 });
 
-  const currentUser = async (req) => {
-    const payload = verifyToken(readCookie(req, COOKIE));
-    if (!payload?.uid) return null;
-    const { rows } = await pool.query("SELECT * FROM users WHERE id = $1", [payload.uid]);
-    return rows[0] || null;
-  };
+  const currentUser = (req) => sessionUser(pool, req);
 
   router.get("/providers", wrap(async (_req, res) => {
     res.json({ google: googleConfigured(), emailOtp: mailConfigured() || (await gmailAvailable(pool).catch(() => false)) });
@@ -614,4 +616,4 @@ function createAuthRouter(pool) {
   return router;
 }
 
-module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw, gmailAvailable, parseProfile, isAdminEmail, publicUser };
+module.exports = { createAuthRouter, hashPassword, verifyPassword, signToken, verifyToken, hashOtpCode, mailConfigured, buildGmailRaw, gmailAvailable, parseProfile, isAdminEmail, publicUser, sessionUser };

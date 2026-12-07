@@ -702,6 +702,100 @@ function AdsPanel({ adminKey }) {
   );
 }
 
+function ModerationPanel({ adminKey }) {
+  const [pending, setPending] = useState([]);
+  const [busyPkg, setBusyPkg] = useState("");
+
+  const load = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/apps?status=pending&limit=50`, {
+        headers: { "x-admin-key": adminKey },
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.message || `Request failed (${res.status})`);
+      setPending(d.items || []);
+    } catch (e) {
+      toast({ title: "Could not load review queue", description: e.message });
+    }
+  };
+
+  useEffect(() => {
+    if (adminKey) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminKey]);
+
+  const act = async (app, status) => {
+    setBusyPkg(app.packageName);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/apps/${encodeURIComponent(app.packageName)}`, {
+        method: "PUT",
+        headers: { "x-admin-key": adminKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.message || `Request failed (${res.status})`);
+      setPending((list) => list.filter((a) => a.packageName !== app.packageName));
+      toast({ title: status === "published" ? "App published" : "App rejected" });
+    } catch (e) {
+      toast({ title: "Could not update app", description: e.message });
+    }
+    setBusyPkg("");
+  };
+
+  if (!adminKey) return null;
+
+  return (
+    <GlassCard className="mb-6">
+      <div className="mb-2 flex items-center gap-2">
+        <Shield className="h-4 w-4 text-amber-400" />
+        <h2 className="text-sm font-medium text-neutral-200">Review queue</h2>
+        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">{pending.length} pending</span>
+      </div>
+      <p className="mb-4 text-[11px] leading-5 text-neutral-500">
+        Apps submitted by developers appear here first. Approve to publish them in the store, or reject
+        (the developer can edit and resubmit).
+      </p>
+      <div className="space-y-2">
+        {pending.map((app) => (
+          <div key={app.packageName} className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2">
+            {app.icon ? (
+              <img src={app.icon} alt="" className="h-11 w-11 shrink-0 rounded-[10px] object-cover" loading="lazy" />
+            ) : (
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-white/10 text-xs font-black text-white">
+                {(app.title || "A").slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-neutral-100">{app.title}</p>
+              <p className="truncate font-mono text-[10px] text-neutral-500">{app.packageName}</p>
+              <p className="truncate text-[11px] text-neutral-500">
+                by {app.developer || "Unknown"} · {app.latestVersion ? `v${app.latestVersion.versionName}` : "no version yet"}
+              </p>
+            </div>
+            <button
+              disabled={busyPkg === app.packageName}
+              onClick={() => act(app, "published")}
+              className="shrink-0 rounded-lg bg-green-500/20 px-3 py-1.5 text-[11px] font-semibold text-green-300 hover:bg-green-500/30 disabled:opacity-50"
+            >
+              Approve
+            </button>
+            <button
+              disabled={busyPkg === app.packageName}
+              onClick={() => act(app, "rejected")}
+              className="shrink-0 rounded-lg border border-red-500/30 px-3 py-1.5 text-[11px] font-medium text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+            >
+              Reject
+            </button>
+          </div>
+        ))}
+        {pending.length === 0 && (
+          <p className="py-4 text-center text-xs text-neutral-600">Nothing waiting for review. New developer submissions will appear here.</p>
+        )}
+      </div>
+    </GlassCard>
+  );
+}
+
 export default function Admin() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState(null);
@@ -860,6 +954,8 @@ export default function Admin() {
           />
 
           <AdsPanel adminKey={catalogKey} />
+
+          <ModerationPanel adminKey={catalogKey} />
 
           {/* Stat cards */}
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
