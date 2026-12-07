@@ -84,8 +84,20 @@ function serializeDeveloper(row, base) {
     displayName: row.display_name || "",
     website: row.website || null,
     photoUrl: row.photo_file_id ? `${base}/api/files/${row.photo_file_id}/download` : null,
+    isPremium: isPremiumActive(row),
+    premiumUntil: row.premium_until || null,
     createdAt: row.created_at,
   };
+}
+
+// Premium: $10 one-time (lifetime; premium_until null = no expiry).
+const PRICE_MINOR = 1000;
+const paymentCurrency = () => (process.env.PAYMENT_CURRENCY || "USD").toUpperCase();
+
+function isPremiumActive(row, now = new Date()) {
+  if (!row?.is_premium) return false;
+  if (!row.premium_until) return true;
+  return new Date(row.premium_until) > now;
 }
 
 function createDeveloperRouter(pool, tg) {
@@ -183,13 +195,15 @@ function createDeveloperRouter(pool, tg) {
   router.post("/apps", rateLimit({ max: 20, windowMs: 15 * 60000 }), wrap(async (req, res) => {
     const { user, profile } = await requireDeveloper(req);
     const f = parseSubmissionFields(req.body || {});
+    // Premium developers publish instantly; free submissions wait for review.
+    const initialStatus = isPremiumActive(profile) ? "published" : "pending";
     try {
       await pool.query(
         `INSERT INTO apps (package_name, title, short_description, description, developer, category, tags, website, privacy_policy_url, status, developer_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [
           f.packageName, f.title, f.shortDescription || "", f.description || f.shortDescription || "",
-          profile.display_name, f.category || "apps", f.tags || [], f.website || null, f.privacyPolicyUrl || null, user.id,
+          profile.display_name, f.category || "apps", f.tags || [], f.website || null, f.privacyPolicyUrl || null, initialStatus, user.id,
         ]
       );
     } catch (err) {
@@ -357,7 +371,131 @@ function createDeveloperRouter(pool, tg) {
     })
   );
 
+  // --- premium payments: $10 one-time, auto-publish submissions --------------
+  async function markPaidByReference(reference) {
+    const { rows } = await pool.query("SELECT * FROM payments WHERE reference = $1", [reference]);
+    const pay = rows[0];
+    if (!pay || pay.status === "paid") return pay || null;
+    await pool.query("UPDATE payments SET status = 'paid', updated_at = NOW() WHERE id = $1", [pay.id]);
+    await pool.query(
+      "UPDATE developers SET is_premium = TRUE, premium_until = NULL, updated_at = NOW() WHERE user_id = $1",
+      [pay.user_id]
+    );
+    return { ...pay, status: "paid" };
+  }
+
+  router.post("/payments/initialize", rateLimit({ max: 5, windowMs: 15 * 60000 }), wrap(async (req, res) => {
+    const { user, profile } = await requireDeveloper(req);
+    if (isPremiumActive(profile)) return res.json({ alreadyPaid: true });
+    const provider = process.env.PAYSTACK_SECRET_KEY ? "paystack" : process.env.FLUTTERWAVE_SECRET_KEY ? "flutterwave" : null;
+    if (!provider) {
+      throw new HttpError(503, "Online premium payments are not configured yet. Contact the store owner to activate premium.");
+    }
+    const currency = paymentCurrency();
+    const reference = `ss_${user.id.slice(0, 8)}_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    await pool.query(
+      "INSERT INTO payments (user_id, email, provider, reference, amount_minor, currency) VALUES ($1,$2,$3,$4,$5,$6)",
+      [user.id, user.email, provider, reference, PRICE_MINOR, currency]
+    );
+    const callbackUrl = `${baseUrl(req)}/developer?payment=success&reference=${encodeURIComponent(reference)}`;
+    try {
+      if (provider === "paystack") {
+        const r = await fetch("https://api.paystack.co/transaction/initialize", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: user.email, amount: PRICE_MINOR, currency, reference, callback_url: callbackUrl }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.data?.authorization_url) throw new Error(d.message || `Paystack HTTP ${r.status}`);
+        return res.json({ authorizationUrl: d.data.authorization_url, reference, provider });
+      }
+      const r = await fetch("https://api.flutterwave.com/v3/payments", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.FLUTTERWAVE_SECRET_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tx_ref: reference,
+          amount: (PRICE_MINOR / 100).toFixed(2),
+          currency,
+          redirect_url: callbackUrl,
+          customer: { email: user.email },
+          customizations: { title: "Soft Store Premium", description: "One-time premium developer account" },
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.data?.link) throw new Error(d.message || `Flutterwave HTTP ${r.status}`);
+      return res.json({ authorizationUrl: d.data.link, reference, provider });
+    } catch (err) {
+      await pool.query("UPDATE payments SET status = 'failed', updated_at = NOW() WHERE reference = $1", [reference]).catch(() => {});
+      throw new HttpError(502, `Payment setup failed: ${err.message}`);
+    }
+  }));
+
+  router.get("/payments/verify", wrap(async (req, res) => {
+    const user = await requireUser(req);
+    const reference = String(req.query.reference || "");
+    const { rows } = await pool.query("SELECT * FROM payments WHERE reference = $1 AND user_id = $2", [reference, user.id]);
+    if (!rows[0]) throw new HttpError(404, "Payment not found");
+    if (rows[0].status === "paid") return res.json({ premium: true, alreadyPaid: true });
+
+    let ok = false;
+    if (rows[0].provider === "paystack" && process.env.PAYSTACK_SECRET_KEY) {
+      const r = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+      });
+      const d = await r.json().catch(() => ({}));
+      ok = r.ok && d.data?.status === "success" && Number(d.data.amount) === PRICE_MINOR;
+    } else if (rows[0].provider === "flutterwave" && process.env.FLUTTERWAVE_SECRET_KEY) {
+      const r = await fetch(`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(reference)}`, {
+        headers: { Authorization: `Bearer ${process.env.FLUTTERWAVE_SECRET_KEY}` },
+      });
+      const d = await r.json().catch(() => ({}));
+      ok = r.ok && d.status === "success" && Number(d.data?.amount) === PRICE_MINOR / 100;
+    } else {
+      throw new HttpError(503, "Online premium payments are not configured yet.");
+    }
+    if (!ok) throw new HttpError(400, "Payment not completed yet");
+    await markPaidByReference(reference);
+    res.json({ premium: true });
+  }));
+
+  router.post("/payments/webhook/paystack", async (req, res) => {
+    try {
+      const secret = process.env.PAYSTACK_SECRET_KEY || "";
+      const sig = req.header("x-paystack-signature") || "";
+      const expected = crypto.createHmac("sha512", secret).update(req.rawBody || Buffer.from(JSON.stringify(req.body || {}))).digest("hex");
+      const a = Buffer.from(sig);
+      const b = Buffer.from(expected);
+      if (!secret || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ message: "Invalid signature" });
+      }
+      if (req.body?.event === "charge.success") {
+        await markPaidByReference(String(req.body.data?.reference || "")).catch(() => {});
+      }
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ message: "Webhook error" });
+    }
+  });
+
+  router.post("/payments/webhook/flutterwave", async (req, res) => {
+    try {
+      const expected = process.env.FLUTTERWAVE_WEBHOOK_HASH || "";
+      const given = req.header("verif-hash") || "";
+      const a = Buffer.from(given);
+      const b = Buffer.from(expected);
+      if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ message: "Invalid signature" });
+      }
+      if (req.body?.event === "charge.completed") {
+        await markPaidByReference(String(req.body.data?.tx_ref || "")).catch(() => {});
+      }
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ message: "Webhook error" });
+    }
+  });
+
   return router;
 }
 
-module.exports = { createDeveloperRouter, parseDeveloperFields, parseSubmissionFields, serializeDeveloper };
+module.exports = { createDeveloperRouter, parseDeveloperFields, parseSubmissionFields, serializeDeveloper, isPremiumActive, PRICE_MINOR };

@@ -298,6 +298,25 @@ function createAdminRouter(pool, tg) {
     })
   );
 
+  // Premium grants (manual activation after an off-platform $10 payment,
+  // or revocation): PUT /developers/:email/premium {premium: true|false}
+  router.put("/developers/:email/premium", wrap(async (req, res) => {
+    if (typeof req.body?.premium !== "boolean") throw new HttpError(400, "premium must be true or false");
+    const email = String(req.params.email || "").trim().toLowerCase();
+    const { rows } = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
+    if (!rows[0]) throw new HttpError(404, "No account with that email yet — ask them to sign up first");
+    const user = rows[0];
+    const { rows: devs } = await pool.query(
+      `INSERT INTO developers (user_id, display_name, website, is_premium)
+       VALUES ($1,$2,NULL,$3)
+       ON CONFLICT (user_id) DO UPDATE SET is_premium = EXCLUDED.is_premium, premium_until = NULL, updated_at = NOW()
+       RETURNING *`,
+      [user.id, user.display_name || "", req.body.premium]
+    );
+    const _dev = devs[0];
+    res.json({ email, isPremium: req.body.premium });
+  }));
+
   router.delete(
     "/reviews/:id",
     wrap(async (req, res) => {

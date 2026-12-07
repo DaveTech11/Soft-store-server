@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, Hammer, Loader2, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Crown, Hammer, Loader2, Trash2, Upload } from "lucide-react";
 import { api } from "@/api/client";
 import {
   fetchDeveloperMe,
@@ -10,6 +10,8 @@ import {
   updateSubmission,
   deleteSubmission,
   uploadDeveloperAsset,
+  initializePremium,
+  verifyPremium,
 } from "@/api/developer";
 import { toast } from "@/components/ui/use-toast";
 
@@ -43,6 +45,7 @@ export default function Developer() {
   const [progress, setProgress] = useState(0);
   const [stepLabel, setStepLabel] = useState("");
   const [formKey, setFormKey] = useState(0);
+  const [premiumBusy, setPremiumBusy] = useState(false);
 
   // profile form
   const [displayName, setDisplayName] = useState("");
@@ -92,6 +95,19 @@ export default function Developer() {
           setDisplayName(prof.displayName || "");
           setWebsite(prof.website || "");
           loadApps();
+
+          const params = new URLSearchParams(window.location.search);
+          if (params.get("payment") === "success" && params.get("reference")) {
+            try {
+              await verifyPremium(params.get("reference"));
+              toast({ title: "Premium activated 🎉" });
+              const refreshed = await fetchDeveloperMe().then((d) => d.profile).catch(() => null);
+              if (refreshed) setProfile(refreshed);
+            } catch (e) {
+              toast({ title: "Payment verification failed", description: e.message });
+            }
+            window.history.replaceState({}, "", "/developer");
+          }
         }
       }
       setReady(true);
@@ -217,6 +233,28 @@ export default function Developer() {
       setView("upload");
       setError(err.message || "Upload failed");
     }
+  };
+
+  const buyPremium = async () => {
+    setPremiumBusy(true);
+    setError("");
+    try {
+      const d = await initializePremium();
+      if (d.alreadyPaid) {
+        toast({ title: "Premium already active" });
+        const refreshed = await fetchDeveloperMe().then((x) => x.profile).catch(() => null);
+        if (refreshed) setProfile(refreshed);
+        return;
+      }
+      if (d.authorizationUrl) {
+        window.location.href = d.authorizationUrl;
+        return;
+      }
+      throw new Error("Checkout did not start. Try again.");
+    } catch (err) {
+      setError(err.message || "Could not start checkout");
+    }
+    setPremiumBusy(false);
   };
 
   const resubmit = async (app) => {
@@ -363,6 +401,32 @@ export default function Developer() {
                         <p className="mt-1 text-[11px] text-neutral-500">Pending review</p>
                       </div>
                     </div>
+
+                    {profile.isPremium ? (
+                      <div className="mb-5 flex items-center gap-3 rounded-3xl border border-green-500/25 bg-green-500/[0.07] p-5">
+                        <CheckCircle2 className="h-6 w-6 shrink-0 text-green-400" />
+                        <div>
+                          <p className="text-sm font-semibold text-white">Premium active</p>
+                          <p className="text-xs text-neutral-400">Unlimited uploads with instant publishing — no review wait.</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-amber-500/25 bg-amber-500/[0.06] p-5">
+                        <div className="flex items-center gap-3">
+                          <Crown className="h-6 w-6 shrink-0 text-amber-300" />
+                          <div>
+                            <p className="text-sm font-semibold text-white">Go Premium — $10 one-time</p>
+                            <p className="mt-0.5 max-w-md text-xs leading-5 text-neutral-400">
+                              Unlimited uploads and instant publishing (skip the review queue). Free accounts still publish after a quick review.
+                            </p>
+                          </div>
+                        </div>
+                        <button onClick={buyPremium} disabled={premiumBusy} className="flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-black transition hover:bg-white/90 disabled:opacity-50">
+                          {premiumBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crown className="h-4 w-4" />}
+                          Buy Premium — $10
+                        </button>
+                      </div>
+                    )}
 
                     <h2 className="mb-3 text-sm font-semibold text-white">My apps</h2>
                     {apps.length === 0 ? (

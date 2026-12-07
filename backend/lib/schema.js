@@ -137,6 +137,21 @@ async function ensureSchema(pool) {
     )`);
   await pool.query(`ALTER TABLE apps ADD COLUMN IF NOT EXISTS developer_id UUID REFERENCES users(id) ON DELETE SET NULL`);
   await pool.query(`CREATE INDEX IF NOT EXISTS apps_developer_idx ON apps (developer_id, created_at DESC)`);
+  await pool.query(`ALTER TABLE developers ADD COLUMN IF NOT EXISTS is_premium BOOLEAN NOT NULL DEFAULT FALSE`);
+  await pool.query(`ALTER TABLE developers ADD COLUMN IF NOT EXISTS premium_until TIMESTAMPTZ`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payments (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      email TEXT NOT NULL DEFAULT '',
+      provider TEXT NOT NULL,
+      reference TEXT NOT NULL UNIQUE,
+      amount_minor INT NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
 
   // house ads (admin-managed promo slots) — see lib/ads.js
   await pool.query(`

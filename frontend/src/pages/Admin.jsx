@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { api } from "@/api/client";
-import { Menu, Users, MessageSquare, Code2, Star, Activity, Shield, AlertCircle, TrendingUp, Smartphone, ExternalLink, Save, Copy, Check, Plus, Trash2, Upload, Layers, Megaphone } from "lucide-react";
+import { Menu, Users, MessageSquare, Code2, Star, Activity, Shield, AlertCircle, TrendingUp, Smartphone, ExternalLink, Save, Copy, Check, Plus, Trash2, Upload, Layers, Megaphone, Crown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, CartesianGrid } from "recharts";
 import Sidebar from "@/components/xgpt/Sidebar";
@@ -796,6 +796,71 @@ function ModerationPanel({ adminKey }) {
   );
 }
 
+function PremiumGrantCard({ adminKey }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState("");
+
+  const act = async (premium) => {
+    setBusy(true);
+    setResult("");
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/developers/${encodeURIComponent(email.trim())}/premium`, {
+        method: "PUT",
+        headers: { "x-admin-key": adminKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ premium }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.message || `Request failed (${res.status})`);
+      setResult(premium ? `${email.trim()} is now Premium ✓` : `${email.trim()} premium removed`);
+      toast({ title: premium ? "Premium granted" : "Premium removed" });
+    } catch (e) {
+      setResult(e.message);
+      toast({ title: "Could not update premium", description: e.message });
+    }
+    setBusy(false);
+  };
+
+  if (!adminKey) return null;
+
+  return (
+    <GlassCard className="mb-6">
+      <div className="mb-2 flex items-center gap-2">
+        <Crown className="h-4 w-4 text-amber-400" />
+        <h2 className="text-sm font-medium text-neutral-200">Premium ($10)</h2>
+      </div>
+      <p className="mb-4 text-[11px] leading-5 text-neutral-500">
+        Premium developers upload unlimited apps with instant publishing (no review wait). Activate
+        someone here after they pay you $10, or revoke anytime. Online checkout (Paystack/Flutterwave)
+        plugs in via env keys when configured.
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <input
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Developer account email"
+          className="h-10 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 text-xs text-neutral-200 outline-none focus:border-white/25"
+        />
+        <button
+          disabled={busy || !email.trim()}
+          onClick={() => act(true)}
+          className="flex h-10 items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-medium text-neutral-900 hover:bg-neutral-200 disabled:opacity-50"
+        >
+          <Crown className="h-3.5 w-3.5" /> Grant Premium
+        </button>
+        <button
+          disabled={busy || !email.trim()}
+          onClick={() => act(false)}
+          className="flex h-10 items-center rounded-xl border border-white/10 px-4 text-xs text-neutral-300 hover:bg-white/5 disabled:opacity-50"
+        >
+          Remove
+        </button>
+      </div>
+      {result && <p className="mt-2 text-xs text-neutral-400">{result}</p>}
+    </GlassCard>
+  );
+}
+
 export default function Admin() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState(null);
@@ -956,6 +1021,8 @@ export default function Admin() {
           <AdsPanel adminKey={catalogKey} />
 
           <ModerationPanel adminKey={catalogKey} />
+
+          <PremiumGrantCard adminKey={catalogKey} />
 
           {/* Stat cards */}
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
