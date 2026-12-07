@@ -1,3 +1,4 @@
+import React, { useState } from "react";
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -18,6 +19,7 @@ import AppDetail from './pages/AppDetail';
 import Apps from './pages/Apps';
 import Search from './pages/Search';
 import BottomNav from './components/store/BottomNav';
+import SplashScreen from './components/SplashScreen';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
@@ -49,6 +51,7 @@ const AuthenticatedApp = () => (
 );
 
 function App() {
+  const [splashDone, setSplashDone] = useState(false);
 
   return (
     <AuthProvider>
@@ -58,6 +61,7 @@ function App() {
           <AuthenticatedApp />
           <BottomNav />
         </Router>
+        {!splashDone && <SplashScreen onDone={() => setSplashDone(true)} />}
         <Toaster />
       </QueryClientProvider>
     </AuthProvider>
