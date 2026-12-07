@@ -9,7 +9,7 @@
 // The admin page can also list with its own key via X-Admin-List: 1 + x-admin-key
 // (handled by allowing either key on the list route only).
 const express = require("express");
-const { HttpError, wrap, requireService, requireAdmin, cleanupUploads } = require("./http");
+const { HttpError, wrap, requireService, requireAdmin, cleanupUploads, rateLimit } = require("./http");
 const { anyFile } = require("./uploads");
 const { storeFile, deleteFiles, streamFile } = require("./storage");
 const config = require("./config");
@@ -45,6 +45,7 @@ function createFilesRouter(db) {
 
   router.post(
     "/",
+    rateLimit({ max: 60, windowMs: 60000 }),
     requireService,
     anyFile.single("file"),
     wrap(async (req, res) => {
@@ -121,6 +122,7 @@ function createFilesRouter(db) {
 
   router.delete(
     "/:id",
+    rateLimit({ max: 60, windowMs: 60000 }),
     requireService,
     wrap(async (req, res) => {
       const tg = poolOr503();

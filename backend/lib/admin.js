@@ -15,7 +15,7 @@
 
 const fs = require("fs");
 const express = require("express");
-const { HttpError, wrap, requireAdmin, baseUrl, cleanupUploads, tx } = require("./http");
+const { HttpError, wrap, requireAdmin, baseUrl, cleanupUploads, tx, rateLimit } = require("./http");
 const { anyFile, images, verifyImageMagic } = require("./uploads");
 const { storeFile, deleteFiles } = require("./storage");
 const { serializeApp } = require("./serialize");
@@ -53,6 +53,8 @@ const COLUMN = {
 
 function createAdminRouter(pool, tg) {
   const router = express.Router();
+  // Throttle everything (incl. unauthenticated key guessing) before the key check.
+  router.use(rateLimit({ max: 180, windowMs: 60000 }));
   router.use(requireAdmin);
 
   const findApp = async (pkg, db = pool) => {

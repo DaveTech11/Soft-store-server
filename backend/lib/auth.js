@@ -13,7 +13,7 @@
 // Signing secret: SESSION_SECRET, falling back to ADMIN_KEY.
 const crypto = require("crypto");
 const express = require("express");
-const { HttpError, wrap } = require("./http");
+const { HttpError, wrap, rateLimit } = require("./http");
 
 // --- passwords (scrypt) -----------------------------------------------------
 
@@ -300,6 +300,17 @@ function googleConfigured() {
 function createAuthRouter(pool) {
   const router = express.Router();
 
+  // Brute-force brakes: tight caps on credential endpoints, keyed by IP+email
+  // where the email is the guessing target. In-memory per instance — enough
+  // to make online guessing useless (passwords are also scrypt-hashed).
+  const byEmail = (req) => `${req.ip || "unknown"}|${String(req.body?.email || "").trim().toLowerCase()}`;
+  const loginLimit = rateLimit({ max: 10, windowMs: 15 * 60000, keyFn: byEmail });
+  const registerLimit = rateLimit({ max: 5, windowMs: 15 * 60000 });
+  const otpSendLimit = rateLimit({ max: 5, windowMs: 15 * 60000, keyFn: byEmail });
+  const otpVerifyLimit = rateLimit({ max: 10, windowMs: 15 * 60000, keyFn: byEmail });
+  const resendLimit = rateLimit({ max: 3, windowMs: 15 * 60000, keyFn: byEmail });
+  const forgotLimit = rateLimit({ max: 5, windowMs: 15 * 60000 });
+
   const currentUser = async (req) => {
     const payload = verifyToken(readCookie(req, COOKIE));
     if (!payload?.uid) return null;
@@ -311,7 +322,7 @@ function createAuthRouter(pool) {
     res.json({ google: googleConfigured(), emailOtp: mailConfigured() || (await gmailAvailable(pool).catch(() => false)) });
   }));
 
-  router.post("/register", wrap(async (req, res) => {
+  router.post("/register", registerLimit, wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     const name = String(req.body?.name || "").trim().slice(0, 100);
@@ -354,7 +365,7 @@ function createAuthRouter(pool) {
     }
   }));
 
-  router.post("/verify-otp", wrap(async (req, res) => {
+  router.post("/verify-otp", otpVerifyLimit, wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const code = String(req.body?.code || req.body?.otpCode || "").trim();
     const { rows } = await pool.query("SELECT * FROM email_codes WHERE email = $1", [email]);
@@ -414,7 +425,7 @@ function createAuthRouter(pool) {
     res.status(201).json({ user: publicUser(user) });
   }));
 
-  router.post("/resend-otp", wrap(async (req, res) => {
+  router.post("/resend-otp", resendLimit, wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const { rows } = await pool.query("SELECT email FROM email_codes WHERE email = $1", [email]);
     if (!rows[0]) throw new HttpError(400, "No pending signup for this email. Sign up again.");
@@ -431,7 +442,7 @@ function createAuthRouter(pool) {
     res.json({ ok: true });
   }));
 
-  router.post("/login-otp", wrap(async (req, res) => {
+  router.post("/login-otp", otpSendLimit, wrap(async (req, res) => {
     if (!(mailConfigured() || (await gmailAvailable(pool).catch(() => false)))) {
       throw new HttpError(503, "Email codes are not enabled on this server yet. Use your password or Continue with Google.");
     }
@@ -456,7 +467,7 @@ function createAuthRouter(pool) {
     res.json({ ok: true });
   }));
 
-  router.post("/login", wrap(async (req, res) => {
+  router.post("/login", loginLimit, wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     const { rows } = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
@@ -508,7 +519,7 @@ function createAuthRouter(pool) {
     res.json({ user: publicUser(rows[0]) });
   }));
 
-  router.post("/forgot-password", (_req, res) => {
+  router.post("/forgot-password", forgotLimit, (_req, res) => {
     res.json({ ok: true, message: "If an account exists for that email, a reset link will be sent." });
   });
 

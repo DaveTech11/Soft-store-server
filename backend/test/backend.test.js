@@ -9,7 +9,7 @@ const os = require("os");
 const path = require("path");
 
 const { parseRange, uploadFromDisk } = require("../lib/storage");
-const { isAdmin, parseCursor, isUuid, corsOptions } = require("../lib/http");
+const { isAdmin, parseCursor, isUuid, corsOptions, rateLimit, escapeLike } = require("../lib/http");
 const { looksLikeImage } = require("../lib/uploads");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -145,4 +145,23 @@ test("corsOptions reflects origin with credentials by default (APK needs it)", (
   assert.equal(typeof restricted.origin, "function");
   if (saved === undefined) delete process.env.CORS_ORIGINS;
   else process.env.CORS_ORIGINS = saved;
+});
+
+test("rateLimit allows up to max then 429s; escapeLike neutralizes wildcards", () => {
+  const mw = rateLimit({ max: 2, windowMs: 60000 });
+  let status = null;
+  const res = {
+    setHeader() {},
+    status(c) { status = c; return this; },
+    json() { return this; },
+  };
+  const req = { ip: "1.2.3.4", body: {} };
+  let nexts = 0;
+  const next = () => { nexts += 1; };
+  mw(req, res, next);
+  mw(req, res, next);
+  mw(req, res, next);
+  assert.equal(nexts, 2);
+  assert.equal(status, 429);
+  assert.equal(escapeLike("100%_\\"), "100\\%\\_\\\\");
 });

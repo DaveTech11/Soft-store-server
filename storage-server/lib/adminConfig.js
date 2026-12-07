@@ -10,11 +10,12 @@
 //   DELETE /admin/config/channels/:chatId
 //   GET    /admin/stats                  file count / total bytes / downloads
 const express = require("express");
-const { HttpError, wrap, requireAdmin } = require("./http");
+const { HttpError, wrap, requireAdmin, rateLimit } = require("./http");
 const config = require("./config");
 
 function createAdminRouter(db) {
   const router = express.Router();
+  router.use(rateLimit({ max: 120, windowMs: 60000 }));
   router.use(requireAdmin);
 
   router.get("/config", wrap(async (_req, res) => {

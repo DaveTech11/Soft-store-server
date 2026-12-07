@@ -7,7 +7,7 @@
 //   DELETE /api/files/:id           (admin) removes the file + Telegram messages
 
 const express = require("express");
-const { HttpError, wrap, requireAdmin, cleanupUploads, parseCursor } = require("./http");
+const { HttpError, wrap, requireAdmin, cleanupUploads, parseCursor, rateLimit } = require("./http");
 const { anyFile } = require("./uploads");
 const { storeFile, deleteFiles, streamFile } = require("./storage");
 
@@ -31,6 +31,7 @@ function createFilesRouter(pool, tg) {
 
   router.post(
     "/",
+    rateLimit({ max: 60, windowMs: 60000 }),
     requireAdmin,
     anyFile.single("file"),
     wrap(async (req, res) => {
@@ -100,6 +101,7 @@ function createFilesRouter(pool, tg) {
 
   router.delete(
     "/:id",
+    rateLimit({ max: 60, windowMs: 60000 }),
     requireAdmin,
     wrap(async (req, res) => {
       const { rowCount } = await pool.query("SELECT 1 FROM files WHERE id = $1", [req.params.id]);

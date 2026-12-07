@@ -34,7 +34,7 @@ const { createStoreRouter } = require("./lib/store");
 const { createAdminRouter } = require("./lib/admin");
 const { createAuthRouter } = require("./lib/auth");
 const { ensureSchema } = require("./lib/schema");
-const { isAdmin, requestContext, securityHeaders, corsOptions } = require("./lib/http");
+const { isAdmin, requestContext, securityHeaders, corsOptions, rateLimit } = require("./lib/http");
 
 const app = express();
 app.set("trust proxy", 1); // correct client IP + https URLs behind Render/Heroku/etc.
@@ -146,7 +146,7 @@ app.get("/api/app-config/:id", async (req, res) => {
   }
 });
 
-app.put("/api/app-config/:id", async (req, res) => {
+app.put("/api/app-config/:id", rateLimit({ max: 30, windowMs: 60000 }), async (req, res) => {
   try {
     if (!isAdmin(req)) {
       return res.status(401).json({ message: "Missing or invalid x-admin-key header" });

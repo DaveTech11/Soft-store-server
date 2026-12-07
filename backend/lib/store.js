@@ -13,7 +13,7 @@
 //   GET  /api/store/updates?packages=a.b:12,c.d:3       which installed apps have updates
 
 const express = require("express");
-const { HttpError, wrap, baseUrl, tx, parseCursor } = require("./http");
+const { HttpError, wrap, baseUrl, tx, parseCursor, escapeLike } = require("./http");
 const { serializeApp, serializeReview } = require("./serialize");
 const { streamFile } = require("./storage");
 
@@ -33,7 +33,6 @@ const ORDERS = {
 };
 
 const clamp = (v, min, max, def) => Math.min(Math.max(parseInt(v, 10) || def, min), max);
-const escapeLike = (s) => s.replace(/[\\%_]/g, "\\$&");
 
 // tiny in-memory limiter for write endpoints (per IP)
 function limiter(max, windowMs) {

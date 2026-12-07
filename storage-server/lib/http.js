@@ -91,4 +91,33 @@ async function tx(pool, fn) {
   }
 }
 
-module.exports = { HttpError, wrap, requireService, requireAdmin, requestContext, securityHeaders, cleanupUploads, tx };
+// Escape LIKE/ILIKE wildcards so user search text matches literally.
+function escapeLike(s) {
+  return String(s).replace(/[\\%_]/g, "\\$&");
+}
+
+// Tiny in-memory rate limiter (per keyFn result, default: client IP).
+function rateLimit({ max = 60, windowMs = 60000, keyFn } = {}) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    let key;
+    try {
+      key = keyFn ? keyFn(req) : req.ip;
+    } catch {
+      key = req.ip;
+    }
+    key = String(key || req.ip || "unknown");
+    const arr = (hits.get(key) || []).filter((t) => now - t < windowMs);
+    if (arr.length >= max) {
+      res.setHeader("Retry-After", String(Math.max(1, Math.ceil((arr[0] + windowMs - now) / 1000))));
+      return res.status(429).json({ message: "Too many requests, slow down", requestId: req.id });
+    }
+    arr.push(now);
+    hits.set(key, arr);
+    if (hits.size > 10000) hits.clear();
+    next();
+  };
+}
+
+module.exports = { HttpError, wrap, requireService, requireAdmin, requestContext, securityHeaders, cleanupUploads, tx, rateLimit, escapeLike };

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { api } from "@/api/client";
-import { Menu, Users, MessageSquare, Code2, Star, Activity, Shield, AlertCircle, TrendingUp, Smartphone, ExternalLink, Save, Copy, Check, Plus, Trash2 } from "lucide-react";
+import { Menu, Users, MessageSquare, Code2, Star, Activity, Shield, AlertCircle, TrendingUp, Smartphone, ExternalLink, Save, Copy, Check, Plus, Trash2, Upload, Layers } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, CartesianGrid } from "recharts";
 import Sidebar from "@/components/xgpt/Sidebar";
@@ -9,6 +9,7 @@ import { toast } from "@/components/ui/use-toast";
 import { getAppConfig, saveAppConfig, isValidMediaFireUrl } from "@/lib/appDownload";
 
 const CHART_COLORS = ["#8b5cf6", "#10b981", "#f59e0b", "#ec4899", "#3b82f6"];
+const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
 function GlassCard({ children, className = "" }) {
   return (
@@ -267,38 +268,325 @@ function AppDownloadCard() {
   );
 }
 
+function BulkAppsCard({ adminKey, onKeyChange }) {
+  const [keyDraft, setKeyDraft] = useState(adminKey || "");
+  const [jsonText, setJsonText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState([]);
+  const [pkg, setPkg] = useState("");
+  const [versionName, setVersionName] = useState("");
+  const [versionCode, setVersionCode] = useState("");
+  const [minSdk, setMinSdk] = useState("");
+  const [changelog, setChangelog] = useState("");
+  const [iconFile, setIconFile] = useState(null);
+  const [featureFile, setFeatureFile] = useState(null);
+  const [shotFiles, setShotFiles] = useState([]);
+  const [apkFile, setApkFile] = useState(null);
+  const [uploadLog, setUploadLog] = useState([]);
+
+  const inputCls =
+    "h-10 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-xs text-neutral-200 outline-none focus:border-white/25";
+  const fileCls =
+    "block w-full text-xs text-neutral-400 file:mr-2 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-xs file:text-white";
+
+  const apiAdmin = async (path, opts = {}) => {
+    const res = await fetch(`${API_BASE}/api/admin${path}`, {
+      ...opts,
+      headers: { "x-admin-key": adminKey, ...(opts.headers || {}) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || `Request failed (${res.status})`);
+    return data;
+  };
+
+  const bulkCreate = async () => {
+    let items;
+    try {
+      items = JSON.parse(jsonText);
+    } catch {
+      setResults([{ packageName: "-", ok: false, message: "That is not valid JSON. Paste an array like the example." }]);
+      return;
+    }
+    if (!Array.isArray(items) || !items.length) {
+      setResults([{ packageName: "-", ok: false, message: "Paste a JSON array with at least one app." }]);
+      return;
+    }
+    if (items.length > 50) {
+      setResults([{ packageName: "-", ok: false, message: "Max 50 apps at a time — split the list." }]);
+      return;
+    }
+    setBusy(true);
+    setResults([]);
+    const out = [];
+    for (const it of items) {
+      const label = it.packageName || it.title || "?";
+      try {
+        await apiAdmin("/apps", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            packageName: it.packageName,
+            title: it.title,
+            shortDescription: it.shortDescription || "",
+            description: it.description || it.shortDescription || "",
+            developer: it.developer || "",
+            category: it.category || "apps",
+            tags: Array.isArray(it.tags) ? it.tags : [],
+            status: it.status || "draft",
+            featured: !!it.featured,
+            website: it.website || null,
+            privacyPolicyUrl: it.privacyPolicyUrl || null,
+          }),
+        });
+        out.push({ packageName: label, ok: true, message: "Created" });
+      } catch (e) {
+        out.push({ packageName: label, ok: false, message: e.message });
+      }
+      setResults([...out]);
+    }
+    setBusy(false);
+    toast({
+      title: "Bulk add finished",
+      description: `${out.filter((x) => x.ok).length} created, ${out.filter((x) => !x.ok).length} failed`,
+    });
+  };
+
+  const addLog = (line) => setUploadLog((l) => [...l, line]);
+
+  const uploadAssets = async () => {
+    setUploadLog([]);
+    if (!pkg.trim()) {
+      addLog("Enter the package name first (e.g. com.example.app).");
+      return;
+    }
+    const p = encodeURIComponent(pkg.trim());
+    const step = async (label, fn) => {
+      try {
+        await fn();
+        addLog(`✓ ${label}`);
+      } catch (e) {
+        addLog(`✗ ${label}: ${e.message}`);
+        throw e;
+      }
+    };
+    try {
+      if (iconFile)
+        await step("Icon uploaded", () => {
+          const fd = new FormData();
+          fd.append("icon", iconFile);
+          return apiAdmin(`/apps/${p}/icon`, { method: "POST", body: fd });
+        });
+      if (featureFile)
+        await step("Feature banner uploaded", () => {
+          const fd = new FormData();
+          fd.append("feature", featureFile);
+          return apiAdmin(`/apps/${p}/feature`, { method: "POST", body: fd });
+        });
+      for (const f of shotFiles) {
+        await step(`Screenshot ${f.name}`, () => {
+          const fd = new FormData();
+          fd.append("screenshots", f);
+          return apiAdmin(`/apps/${p}/screenshots`, { method: "POST", body: fd });
+        });
+      }
+      if (apkFile) {
+        if (!versionName.trim() || !versionCode.trim()) {
+          addLog("✗ APK skipped: version name + version code are required");
+          return;
+        }
+        await step("APK version uploaded", () => {
+          const fd = new FormData();
+          fd.append("apk", apkFile);
+          fd.append("versionName", versionName.trim());
+          fd.append("versionCode", versionCode.trim());
+          if (minSdk.trim()) fd.append("minSdk", minSdk.trim());
+          if (changelog.trim()) fd.append("changelog", changelog.trim());
+          return apiAdmin(`/apps/${p}/versions`, { method: "POST", body: fd });
+        });
+      }
+      addLog("Done. Refresh the store to see the app.");
+    } catch {
+      /* step already logged */
+    }
+  };
+
+  return (
+    <GlassCard className="mb-6">
+      <div className="mb-2 flex items-center gap-2">
+        <Layers className="h-4 w-4 text-violet-400" />
+        <h2 className="text-sm font-medium text-neutral-200">Add many apps</h2>
+      </div>
+      <p className="mb-4 text-[11px] leading-5 text-neutral-500">
+        Paste a JSON array to create many listings at once, then use the upload panel below to add each
+        app's icon, banner, screenshots and APK. New listings stay hidden until they have an APK and
+        status &quot;published&quot;.
+      </p>
+
+      {!adminKey ? (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="password"
+            value={keyDraft}
+            onChange={(e) => setKeyDraft(e.target.value)}
+            placeholder="Admin key (ADMIN_KEY)"
+            className={`${inputCls} flex-1`}
+          />
+          <button
+            onClick={() => {
+              if (keyDraft.trim()) onKeyChange(keyDraft.trim());
+            }}
+            className="flex h-10 items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-medium text-neutral-900 hover:bg-neutral-200"
+          >
+            <Save className="h-3.5 w-3.5" /> Save key
+          </button>
+        </div>
+      ) : (
+        <>
+          <textarea
+            value={jsonText}
+            onChange={(e) => setJsonText(e.target.value)}
+            rows={7}
+            spellCheck={false}
+            placeholder={'[{"packageName":"com.example.app","title":"My App","shortDescription":"One line","developer":"Me","category":"apps","tags":["tools"]}]'}
+            className="w-full rounded-xl border border-white/10 bg-white/5 p-3 font-mono text-[11px] leading-5 text-neutral-200 outline-none focus:border-white/25"
+          />
+          <button
+            onClick={bulkCreate}
+            disabled={busy}
+            className="mt-2 flex h-10 items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-medium text-neutral-900 hover:bg-neutral-200 disabled:opacity-60"
+          >
+            <Plus className="h-3.5 w-3.5" /> {busy ? "Adding…" : "Add all apps"}
+          </button>
+          {results.length > 0 && (
+            <div className="mt-3 space-y-1">
+              {results.map((r, i) => (
+                <div key={i} className="flex items-center gap-2 rounded-lg bg-white/5 px-3 py-1.5 text-[11px]">
+                  {r.ok ? <Check className="h-3.5 w-3.5 shrink-0 text-green-400" /> : <span className="shrink-0 font-bold text-red-400">✗</span>}
+                  <span className="font-medium text-neutral-200">{r.packageName}</span>
+                  <span className="truncate text-neutral-500">{r.message}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-6 border-t border-white/10 pt-4">
+            <p className="mb-3 text-[11px] font-medium text-neutral-400">Upload assets for one app</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input value={pkg} onChange={(e) => setPkg(e.target.value)} placeholder="Package name (com.example.app)" className={inputCls} />
+              <input value={versionName} onChange={(e) => setVersionName(e.target.value)} placeholder="Version name (for APK)" className={inputCls} />
+              <input value={versionCode} onChange={(e) => setVersionCode(e.target.value)} placeholder="Version code (number)" className={inputCls} />
+              <input value={minSdk} onChange={(e) => setMinSdk(e.target.value)} placeholder="Min SDK (optional)" className={inputCls} />
+            </div>
+            <input
+              value={changelog}
+              onChange={(e) => setChangelog(e.target.value)}
+              placeholder="Changelog (optional)"
+              className={`${inputCls} mt-2`}
+            />
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-[11px] text-neutral-500">Icon (PNG/JPG/WebP)</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setIconFile(e.target.files?.[0] || null)} className={fileCls} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] text-neutral-500">Feature banner</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFeatureFile(e.target.files?.[0] || null)} className={fileCls} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] text-neutral-500">Screenshots (multiple)</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  onChange={(e) => setShotFiles([...(e.target.files || [])])}
+                  className={fileCls}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] text-neutral-500">APK file</span>
+                <input type="file" accept=".apk" onChange={(e) => setApkFile(e.target.files?.[0] || null)} className={fileCls} />
+              </label>
+            </div>
+            <button
+              onClick={uploadAssets}
+              className="mt-3 flex h-10 items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-medium text-neutral-900 hover:bg-neutral-200"
+            >
+              <Upload className="h-3.5 w-3.5" /> Upload app assets
+            </button>
+            {uploadLog.length > 0 && (
+              <div className="mt-3 space-y-1 font-mono text-[11px] leading-5 text-neutral-400">
+                {uploadLog.map((line, i) => (
+                  <p key={i} className={line.startsWith("✗") ? "text-red-300" : line.startsWith("✓") ? "text-green-300" : ""}>
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </GlassCard>
+  );
+}
+
 export default function Admin() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [catalogKey, setCatalogKey] = useState(
+    () => import.meta.env.VITE_ADMIN_KEY || sessionStorage.getItem("ss_admin_key") || ""
+  );
 
   useEffect(() => {
+    const hasKey = !!catalogKey;
     api.auth.isAuthenticated().then((authed) => {
       if (authed) {
         api.auth.me().then((u) => {
           setUser(u);
           if (isAdminUser(u)) {
             loadStats(u.email);
+          } else if (hasKey) {
+            loadStats(u.email, true);
           } else {
             setError("You are not authorized to view this page.");
             setLoading(false);
           }
+        }).catch(() => {
+          if (hasKey) {
+            setUser({ email: "admin-key", full_name: "Store Admin", role: "admin" });
+            loadStats("admin-key", true);
+          } else {
+            setError("Please sign in to access the admin dashboard.");
+            setLoading(false);
+          }
         });
+      } else if (hasKey) {
+        setUser({ email: "admin-key", full_name: "Store Admin", role: "admin" });
+        loadStats("admin-key", true);
+      } else {
+        setError("Please sign in to access the admin dashboard.");
+        setLoading(false);
+      }
+    }).catch(() => {
+      if (hasKey) {
+        setUser({ email: "admin-key", full_name: "Store Admin", role: "admin" });
+        loadStats("admin-key", true);
       } else {
         setError("Please sign in to access the admin dashboard.");
         setLoading(false);
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadStats = async (email) => {
+  const loadStats = async (email, quiet = false) => {
     try {
       const res = await api.functions.invoke("adminStats", { email });
       setData(res.data);
     } catch (e) {
-      setError(e.message || "Failed to load admin data.");
+      if (!quiet) setError(e.message || "Failed to load admin data.");
     }
     setLoading(false);
   };
@@ -389,6 +677,14 @@ export default function Admin() {
           </div>
 
           <AppDownloadCard />
+
+          <BulkAppsCard
+            adminKey={catalogKey}
+            onKeyChange={(k) => {
+              setCatalogKey(k);
+              try { sessionStorage.setItem("ss_admin_key", k); } catch { /* ignore */ }
+            }}
+          />
 
           {/* Stat cards */}
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
