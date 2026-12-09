@@ -71,7 +71,13 @@ function writeLocal(config) {
 export async function fetchStoreApp(pkg = STORE_APP_PACKAGE) {
   const res = await fetch(`${BACKEND_URL}/api/store/apps/${encodeURIComponent(pkg)}`);
   if (!res.ok) throw new Error(`store app ${res.status}`);
-  return res.json();
+  const app = await res.json();
+  const url = app.downloadUrl || app.latestVersion?.downloadUrl || null;
+  return {
+    ...app,
+    downloadUrl: url,
+    latestVersion: app.latestVersion ? { ...app.latestVersion, downloadUrl: url } : app.latestVersion,
+  };
 }
 
 /** The APK URL from the catalog, or null if Soft Store isn't published yet. */
