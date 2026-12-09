@@ -68,6 +68,40 @@ function createAdminRouter(pool, tg) {
   };
 
   router.get(
+    "/stats",
+    wrap(async (req, res) => {
+      const [users, files, reviews, apps, downloads] = await Promise.all([
+        pool.query("SELECT COUNT(*)::int AS count FROM users"),
+        pool.query("SELECT COUNT(*)::int AS count FROM files"),
+        pool.query("SELECT COUNT(*)::int AS count FROM reviews"),
+        pool.query("SELECT COUNT(*)::int AS count FROM apps"),
+        pool.query("SELECT COALESCE(SUM(downloads), 0)::int AS total FROM files"),
+      ]);
+      const userRows = await pool.query(
+        "SELECT id, email, display_name, role, created_at FROM users ORDER BY created_at DESC LIMIT 100"
+      );
+      res.json({
+        stats: {
+          totalUsers: users.rows[0]?.count || 0,
+          totalConversations: 0,
+          totalMessages: 0,
+          totalCodeFiles: files.rows[0]?.count || 0,
+          totalFeedback: reviews.rows[0]?.count || 0,
+          totalApps: apps.rows[0]?.count || 0,
+          totalDownloads: downloads.rows[0]?.total || 0,
+        },
+        users: userRows.rows.map((u) => ({
+          id: u.id,
+          email: u.email,
+          name: u.display_name,
+          role: u.role,
+          created_at: u.created_at,
+        })),
+      });
+    })
+  );
+
+  router.get(
     "/apps",
     wrap(async (req, res) => {
       const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
