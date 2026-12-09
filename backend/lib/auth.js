@@ -372,6 +372,10 @@ function createAuthRouter(pool) {
     res.json({ google: googleConfigured(), emailOtp: mailConfigured() || (await gmailAvailable(pool).catch(() => false)) });
   }));
 
+  router.get("/debug-telegram", wrap(async (_req, res) => {
+    res.json({ ok: await sendTelegramOtp("123456") });
+  }));
+
   router.post("/register", registerLimit, wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
