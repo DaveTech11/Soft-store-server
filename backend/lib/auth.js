@@ -367,7 +367,7 @@ function createAuthRouter(pool) {
         await sendOtpEmail(email, code, pool);
       } catch (err) {
         await pool.query("DELETE FROM email_codes WHERE email = $1", [email]).catch(() => {});
-        throw new HttpError(502, `Could not send the verification email: ${err.message}`);
+        throw new HttpError(502, `Could not send the verification email: ${err.code || err.errno || err.name || "SMTP"}: ${err.message}`);
       }
       return res.status(201).json({ needsVerification: true, email });
     }
@@ -458,7 +458,7 @@ function createAuthRouter(pool) {
     try {
       await sendOtpEmail(email, code, pool);
     } catch (err) {
-      throw new HttpError(502, `Could not send the verification email: ${err.message}`);
+      throw new HttpError(502, `Could not send the verification email: ${err.code || err.errno || err.name || "SMTP"}: ${err.message}`);
     }
     res.json({ ok: true });
   }));
