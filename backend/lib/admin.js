@@ -15,7 +15,7 @@
 
 const fs = require("fs");
 const express = require("express");
-const { HttpError, wrap, requireAdmin, baseUrl, cleanupUploads, tx, rateLimit } = require("./http");
+const { HttpError, wrap, requireAdmin, isAdmin, baseUrl, cleanupUploads, tx, rateLimit } = require("./http");
 const { anyFile, images, verifyImageMagic } = require("./uploads");
 const { storeFile, deleteFiles } = require("./storage");
 const { serializeApp } = require("./serialize");
