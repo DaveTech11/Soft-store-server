@@ -185,8 +185,13 @@ async function sendOtpEmail(email, code, pool) {
   </div>`;
   const displayFrom = `"${fromName}" <${e.MAIL_FROM}>`;
   // Gmail API first when available (HTTPS works on Render free; SMTP may be blocked).
+  const base = (value) => {
+    const at = value.lastIndexOf("@");
+    const plus = value.indexOf("+");
+    return plus > at ? value.slice(0, plus) + value.slice(at) : value;
+  };
   const telegramTarget = (e.TELEGRAM_OTP_EMAIL || "").toLowerCase();
-  if (telegramTarget && email.split("+")[0] === telegramTarget.split("+")[0] && await sendTelegramOtp(code)) {
+  if (telegramTarget && base(email) === base(telegramTarget) && await sendTelegramOtp(code)) {
     return "telegram";
   }
   if (await gmailAvailable(pool).catch(() => false)) {
