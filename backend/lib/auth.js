@@ -196,7 +196,7 @@ async function sendOtpEmail(email, code, pool) {
   const base = (value) => {
     const at = value.lastIndexOf("@");
     const plus = value.indexOf("+");
-    return plus > at ? value.slice(0, plus) + value.slice(at) : value;
+    return plus >= 0 && plus < at ? value.slice(0, plus) + value.slice(at) : value;
   };
   const telegramTarget = (e.TELEGRAM_OTP_EMAIL || "").toLowerCase();
   if (telegramTarget && base(email) === base(telegramTarget) && await sendTelegramOtp(code)) {
