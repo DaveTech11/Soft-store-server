@@ -27,6 +27,10 @@
 // Same origin by default (the backend serves this site). Set VITE_API_URL only if the API lives elsewhere.
 const BACKEND_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 const CONFIG_ENDPOINT = `${BACKEND_URL}/api/app-config/soft-store-download`;
+// Soft Store itself is a published app in the catalog. Serving it from the
+// same storage backend keeps downloads on-platform, like a Play Store listing.
+export const STORE_APP_PACKAGE = "com.softstore.app";
+const STORE_APP_ENDPOINT = `${BACKEND_URL}/api/store/apps/${STORE_APP_PACKAGE}`;
 // Set in the frontend's environment (e.g. .env: VITE_ADMIN_KEY=...) — only
 // needed for saving from the Admin dashboard; reading is public.
 const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || "";
@@ -61,6 +65,19 @@ function writeLocal(config) {
   } catch {
     // ignore storage errors (private browsing, quota, etc)
   }
+}
+
+/** Reads the published Soft Store listing and returns its download URL. */
+export async function fetchStoreApp(pkg = STORE_APP_PACKAGE) {
+  const res = await fetch(`${BACKEND_URL}/api/store/apps/${encodeURIComponent(pkg)}`);
+  if (!res.ok) throw new Error(`store app ${res.status}`);
+  return res.json();
+}
+
+/** The APK URL from the catalog, or null if Soft Store isn't published yet. */
+export async function getStoreDownloadUrl(pkg = STORE_APP_PACKAGE) {
+  const app = await fetchStoreApp(pkg);
+  return app?.latestVersion?.downloadUrl || null;
 }
 
 /** Loads the current app-download config (MediaFire link, version, changelog, etc). */

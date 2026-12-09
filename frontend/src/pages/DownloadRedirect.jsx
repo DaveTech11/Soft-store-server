@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { GlassBackdrop, BrandMark, GlassCard } from "@/components/xgpt/GlassAuthChrome";
-import { getAppConfig, incrementDownloadCount } from "@/lib/appDownload";
+import { getAppConfig, fetchStoreApp, incrementDownloadCount } from "@/lib/appDownload";
 import { Loader2, ArrowLeft } from "lucide-react";
 
 // Landing page the QR code points at. Counts the scan as a download, then
@@ -12,10 +12,14 @@ export default function DownloadRedirect() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      await incrementDownloadCount();
       const config = await getAppConfig();
       if (cancelled) return;
-      if (config.apkUrl) {
+      const storeApp = await fetchStoreApp().catch(() => null);
+      const storeUrl = storeApp?.latestVersion?.downloadUrl;
+      if (storeUrl) {
+        window.location.replace(storeUrl);
+      } else if (config.apkUrl) {
+        await incrementDownloadCount();
         window.location.replace(config.apkUrl);
       } else {
         setFailed(true);

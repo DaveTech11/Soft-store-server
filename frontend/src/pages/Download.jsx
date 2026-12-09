@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { GlassBackdrop, BrandMark, GlassCard } from "@/components/xgpt/GlassAuthChrome";
-import { getAppConfig, incrementDownloadCount } from "@/lib/appDownload";
+import { getAppConfig, fetchStoreApp, incrementDownloadCount } from "@/lib/appDownload";
 import { toast } from "@/components/ui/use-toast";
 import {
   Download,
@@ -18,7 +18,7 @@ import {
 
 const WAITLIST_KEY = "softstore_ios_waitlist";
 
-function DownloadButton({ apkUrl }) {
+function DownloadButton({ apkUrl, fromStore }) {
   const [status, setStatus] = useState("idle"); // idle | downloading | done
   const [progress, setProgress] = useState(0);
   const timerRef = useRef(null);
@@ -38,8 +38,18 @@ function DownloadButton({ apkUrl }) {
     }, 120);
 
     setTimeout(() => {
-      incrementDownloadCount();
-      window.open(apkUrl, "_blank", "noopener,noreferrer");
+      if (fromStore) {
+        // Let the browser's download manager take it straight from storage.
+        const a = document.createElement("a");
+        a.href = apkUrl;
+        a.download = "";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } else {
+        incrementDownloadCount();
+        window.open(apkUrl, "_blank", "noopener,noreferrer");
+      }
       clearInterval(timerRef.current);
       setProgress(100);
       setStatus("done");
@@ -47,7 +57,7 @@ function DownloadButton({ apkUrl }) {
         setStatus("idle");
         setProgress(0);
       }, 2400);
-    }, 1400);
+    }, 600);
   };
 
   return (
@@ -85,11 +95,14 @@ function DownloadButton({ apkUrl }) {
   );
 }
 
-const ANDROID_STEPS = [
+function androidSteps(fromStore) {
+  return [
   {
     icon: FolderDown,
     title: "Download the APK",
-    desc: "Tap the button above — it opens MediaFire in a new tab. Tap MediaFire's green download button there to save the file.",
+    desc: fromStore
+      ? "Tap the button above — the APK downloads straight from Soft Store storage. No MediaFire tab."
+      : "Tap the button above — it opens MediaFire in a new tab. Tap MediaFire's green download button there to save the file.",
   },
   {
     icon: ShieldCheck,
@@ -101,14 +114,16 @@ const ANDROID_STEPS = [
     title: "Install and open",
     desc: "Tap Install, wait a few seconds, then open Soft Store from your home screen.",
   },
-];
+  ];
+}
 
-function InstallSteps() {
+function InstallSteps({ fromStore }) {
+  const steps = androidSteps(fromStore);
   return (
     <GlassCard className="mt-4">
       <h2 className="mb-4 text-sm font-semibold tracking-[0.15em] text-white">HOW TO INSTALL</h2>
       <div className="space-y-4">
-        {ANDROID_STEPS.map(({ icon: Icon, title, desc }, i) => (
+        {steps.map(({ icon: Icon, title, desc }, i) => (
           <div key={title} className="flex gap-3">
             <div className="flex flex-col items-center">
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04]">
@@ -239,10 +254,16 @@ function IosCard({ iosAvailable, iosUrl }) {
 
 export default function DownloadPage() {
   const [config, setConfig] = useState(null);
+  const [storeApp, setStoreApp] = useState(null);
 
   useEffect(() => {
     getAppConfig().then(setConfig);
+    fetchStoreApp().then(setStoreApp).catch(() => setStoreApp(null));
   }, []);
+
+  const storeUrl = storeApp?.latestVersion?.downloadUrl || null;
+  const downloadUrl = storeUrl || config?.apkUrl || "";
+  const fromStore = Boolean(storeUrl);
 
   if (!config) {
     return (
@@ -286,9 +307,11 @@ export default function DownloadPage() {
 
             <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-stretch">
               <div className="w-full sm:flex-1">
-                <DownloadButton apkUrl={config.apkUrl} />
+                <DownloadButton apkUrl={downloadUrl} fromStore={fromStore} />
                 <p className="mt-4 text-center text-[11px] leading-relaxed text-white/35 sm:text-left">
-                  Opens in a new MediaFire tab — tap MediaFire's green download button there to save the file.
+                  {fromStore
+                    ? "Downloads directly from Soft Store storage — no third-party tab."
+                    : "Opens in a new MediaFire tab — tap MediaFire's green download button there to save the file."}
                 </p>
               </div>
               <div className="flex flex-col items-center gap-2">
@@ -300,7 +323,7 @@ export default function DownloadPage() {
             </div>
           </GlassCard>
 
-          <InstallSteps />
+          <InstallSteps fromStore={fromStore} />
           <Changelog changelog={config.changelog} />
           <IosCard iosAvailable={config.iosAvailable} iosUrl={config.iosUrl} />
         </div>

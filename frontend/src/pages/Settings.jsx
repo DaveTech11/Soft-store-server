@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Trash2, Sparkles, Camera, User, AlertTriangle, Search, X, Smartphone, Download, RefreshCw, Wifi, HardDrive, Info, CheckCircle2, Shield, Hammer } from "lucide-react";
+import { ArrowLeft, Trash2, Sparkles, Camera, User, AlertTriangle, Search, X, Smartphone, Download, RefreshCw, Wifi, HardDrive, Info, CheckCircle2, Shield, Hammer, ChevronRight, Bell, Palette, Lock, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/api/client";
 import { fetchHealth } from "@/api/store";
-import { getAppConfig } from "@/lib/appDownload";
+import { getAppConfig, fetchStoreApp } from "@/lib/appDownload";
 import {
   platform, isStandalone, promptInstall, checkDownloadedAppUpdates, recordDownloaded,
   recordSelfInstalled, compareVersions, isWifiOnlyBlocked, connectionLabel, applySwUpdate,
@@ -60,6 +60,86 @@ function PlaceholderContent({ icon: Icon, title, desc }) {
       <p className="text-sm font-medium text-neutral-300">{title}</p>
       <p className="mt-1 max-w-xs text-xs text-neutral-600">{desc}</p>
     </div>
+  );
+}
+
+function initials(name) {
+  return (name || "G").trim().charAt(0).toUpperCase();
+}
+
+function ProfileHeader({ user, onPickPhoto, uploadingPic }) {
+  return (
+    <GlassCard className="overflow-hidden p-0">
+      <div className="bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/10 p-5">
+        <div className="flex items-center gap-4">
+          <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/10 bg-white/10">
+            {user?.profile_pic_url ? (
+              <img src={user.profile_pic_url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span className="text-xl font-semibold text-white/80">{initials(user?.full_name)}</span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold tracking-[0.2em] text-emerald-300/80">SOFT STORE PROFILE</p>
+            <p className="truncate text-lg font-semibold text-white">{user?.full_name || "Guest"}</p>
+            <p className="truncate text-xs text-neutral-400">{user?.email || "Not signed in"}</p>
+          </div>
+          {user ? (
+            <label className="cursor-pointer rounded-xl border border-white/10 px-3 py-2 text-[11px] text-neutral-300 transition-colors hover:bg-white/5">
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onPickPhoto(file);
+                  e.target.value = "";
+                }}
+              />
+              {uploadingPic ? "Uploading…" : "Photo"}
+            </label>
+          ) : (
+            <Link to="/login" className="rounded-xl border border-white/10 px-3 py-2 text-[11px] text-neutral-300 transition-colors hover:bg-white/5">
+              Sign in
+            </Link>
+          )}
+        </div>
+      </div>
+    </GlassCard>
+  );
+}
+
+function SettingRow({ icon: Icon, title, desc, to, onClick, right }) {
+  const content = (
+    <>
+      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04]">
+        <Icon className="h-4 w-4 text-white/70" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-medium text-white">{title}</p>
+        {desc && <p className="mt-0.5 text-[11px] leading-relaxed text-white/40">{desc}</p>}
+      </div>
+      {right || <ChevronRight className="h-4 w-4 shrink-0 text-white/25" />}
+    </>
+  );
+  const cls = "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03]";
+  return to ? (
+    <Link to={to} className={cls}>
+      {content}
+    </Link>
+  ) : (
+    <button onClick={onClick} className={cls}>
+      {content}
+    </button>
+  );
+}
+
+function SettingsSection({ title, children }) {
+  return (
+    <section>
+      <h2 className="mb-2 px-1 text-[10px] font-semibold tracking-[0.18em] text-white/35">{title}</h2>
+      <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.02]">{children}</div>
+    </section>
   );
 }
 
@@ -163,20 +243,28 @@ export default function Settings() {
     setChecking(true);
     setCheckMsg("");
     try {
-      const [updates, config] = await Promise.all([
+      const [updates, config, storeApp] = await Promise.all([
         checkDownloadedAppUpdates().catch(() => []),
         getAppConfig().catch(() => null),
+        fetchStoreApp().catch(() => null),
       ]);
       setAppUpdates(updates);
+      const selfInfoSource = storeApp?.latestVersion
+        ? {
+            version: `v${storeApp.latestVersion.versionName}`,
+            apkUrl: storeApp.latestVersion.downloadUrl,
+          }
+        : config
+          ? { version: config.version, apkUrl: config.apkUrl }
+          : null;
       let selfHas = false;
-      if (config) {
+      if (selfInfoSource) {
         const installedSelf = getSetting("installedSelfVersion", "");
-        selfHas = compareVersions(config.version, installedSelf) > 0;
+        selfHas = compareVersions(selfInfoSource.version, installedSelf) > 0;
         setSelfInfo({
-          version: config.version,
-          apkUrl: config.apkUrl,
-          iosAvailable: config.iosAvailable,
-          iosUrl: config.iosUrl,
+          ...selfInfoSource,
+          iosAvailable: config?.iosAvailable || false,
+          iosUrl: config?.iosUrl || "",
           hasUpdate: selfHas,
           installedSelf,
         });
@@ -307,6 +395,7 @@ export default function Settings() {
   };
 
   const currentLabel = SETTINGS_NAV.find((n) => n.key === activeNav)?.label || "Settings";
+  const isOwner = user?.email?.toLowerCase() === OWNER_EMAIL || isAdminUser(user);
 
   return (
     <div className="min-h-screen bg-[#08080a] text-neutral-100">
@@ -339,6 +428,40 @@ export default function Settings() {
             <h1 className="mb-6 text-2xl font-bold tracking-tight">{currentLabel}</h1>
 
             {activeNav === "general" && (
+              <div className="mb-6 space-y-6">
+                <ProfileHeader user={user} onPickPhoto={uploadProfilePic} uploadingPic={uploadingPic} />
+                <SettingsSection title="Apps & device">
+                  <SettingRow icon={Smartphone} title="Get the Soft Store app" desc="Download the Android app to use Soft Store on the go" to="/download" />
+                  {isOwner && <SettingRow icon={Shield} title="Admin dashboard" desc="Add apps, upload APKs and manage the store" to="/admin" />}
+                  {user && <SettingRow icon={Hammer} title="Developer studio" desc="Publish your own apps for free" to="/developer" />}
+                  <SettingRow
+                    icon={Download}
+                    title="Install Soft Store on this phone"
+                    desc={pwaInstalled ? "Installed — opens from your home screen." : "Add Soft Store to your home screen. It opens fullscreen and works offline."}
+                    onClick={!pwaInstalled && canPrompt ? async () => { const r = await promptInstall(); if (r === "prompted") setPwaInstalled(true); } : undefined}
+                    right={pwaInstalled ? (
+                      <span className="flex items-center gap-1.5 text-xs font-medium text-green-400">
+                        <CheckCircle2 className="h-4 w-4" /> Installed
+                      </span>
+                    ) : canPrompt ? (
+                      <button className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black">Install app</button>
+                    ) : (
+                      <span className="text-right text-xs text-neutral-500">Browser menu →<br />Add to Home screen</span>
+                    )}
+                  />
+                  <SettingRow icon={RefreshCw} title="Downloads & updates" desc="Check for new app versions and auto-checks" onClick={() => setActiveNav("downloads")} />
+                  <SettingRow icon={Bell} title="Notifications" desc="Email, push and update alerts" onClick={() => setActiveNav("notifications")} />
+                  <SettingRow icon={Palette} title="Appearance & personalization" desc="Font size, accent color, dark mode" onClick={() => setActiveNav("personalization")} />
+                  <SettingRow icon={HardDrive} title="Storage" desc="See what's using space on this device" onClick={() => setActiveNav("storage")} />
+                  <SettingRow icon={Shield} title="Safety" desc="Play Protect, blocking and trusted contacts" onClick={() => setActiveNav("safety")} />
+                  <SettingRow icon={Hammer} title="Developer account" desc="Publish apps and manage developer settings" onClick={() => setActiveNav("developer")} />
+                  <SettingRow icon={Info} title="About" desc="Version, data and help" onClick={() => setActiveNav("about")} />
+                  <SettingRow icon={Lock} title="Privacy" desc="Privacy policy and data controls" onClick={() => setActiveNav("privacy")} />
+                </SettingsSection>
+              </div>
+            )}
+
+            {activeNav === "general" && false && (
               <div className="space-y-4">
                 {user ? (
                   <GlassCard>
