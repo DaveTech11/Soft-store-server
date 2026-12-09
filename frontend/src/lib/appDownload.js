@@ -37,8 +37,8 @@ const ADMIN_KEY = import.meta.env.VITE_ADMIN_KEY || "";
 const LOCAL_STORAGE_KEY = "softstore_app_config";
 
 const DEFAULT_CONFIG = {
-  apkUrl: "https://www.mediafire.com/file/REPLACE_ME/SoftStore.apk/file",
-  version: "v1.0.0",
+  apkUrl: "https://soft-store-p968.onrender.com/api/store/apps/com.softstore.app/download",
+  version: "v1.1.0",
   sizeLabel: "— MB",
   changelog: [
     { version: "v1.0.0", date: "2026", notes: ["First public release of the Soft Store Android app."] },
@@ -143,6 +143,17 @@ export function isValidMediaFireUrl(url) {
   try {
     const parsed = new URL(url);
     return /(^|\.)mediafire\.com$/i.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function isValidDownloadUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (/(^|\.)mediafire\.com$/i.test(parsed.hostname)) return true;
+    return /(^|\.)onrender\.com$/i.test(parsed.hostname)
+      && /\/api\/store\/apps\/com\.softstore\.app\/download$/.test(parsed.pathname);
   } catch {
     return false;
   }

@@ -6,7 +6,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pi
 import Sidebar from "@/components/xgpt/Sidebar";
 import { isAdminUser } from "@/lib/adminEmails";
 import { toast } from "@/components/ui/use-toast";
-import { getAppConfig, saveAppConfig, isValidMediaFireUrl } from "@/lib/appDownload";
+import { getAppConfig, saveAppConfig, isValidDownloadUrl } from "@/lib/appDownload";
 
 const CHART_COLORS = ["#8b5cf6", "#10b981", "#f59e0b", "#ec4899", "#3b82f6"];
 const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
@@ -54,8 +54,8 @@ function AppDownloadCard() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!isValidMediaFireUrl(config.apkUrl)) {
-      toast({ title: "That doesn't look like a MediaFire link", description: "Paste the full mediafire.com link to your APK." });
+    if (!isValidDownloadUrl(config.apkUrl)) {
+      toast({ title: "That doesn't look like a valid download link", description: "Use a MediaFire link or the Soft Store download endpoint." });
       return;
     }
     setSaving(true);
