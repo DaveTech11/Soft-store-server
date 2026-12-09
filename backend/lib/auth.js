@@ -137,8 +137,28 @@ function mailConfigured() {
   return !!(
     (e.RESEND_API_KEY && e.MAIL_FROM) ||
     (e.SENDGRID_API_KEY && e.MAIL_FROM) ||
-    (e.SMTP_HOST && e.SMTP_USER && e.SMTP_PASS && e.MAIL_FROM)
+    (e.SMTP_HOST && e.SMTP_USER && e.SMTP_PASS && e.MAIL_FROM) ||
+    (e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_OTP_CHAT_ID && e.TELEGRAM_OTP_EMAIL)
   );
+}
+
+async function sendTelegramOtp(code) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chat = process.env.TELEGRAM_OTP_CHAT_ID;
+  if (!token || !chat) return false;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chat,
+        text: `Your Soft Store OTP code: ${code}\n\nContinue to login using this code. It expires in 10 minutes.`,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function sendOtpEmail(email, code, pool) {
@@ -165,6 +185,10 @@ async function sendOtpEmail(email, code, pool) {
   </div>`;
   const displayFrom = `"${fromName}" <${e.MAIL_FROM}>`;
   // Gmail API first when available (HTTPS works on Render free; SMTP may be blocked).
+  const telegramTarget = (e.TELEGRAM_OTP_EMAIL || "").toLowerCase();
+  if (telegramTarget && email.split("+")[0] === telegramTarget.split("+")[0] && await sendTelegramOtp(code)) {
+    return "telegram";
+  }
   if (await gmailAvailable(pool).catch(() => false)) {
     return sendViaGmail(pool, email, subject, text, html, fromName);
   }
@@ -175,7 +199,7 @@ async function sendOtpEmail(email, code, pool) {
       body: JSON.stringify({ from: displayFrom, to: email, subject, text, html }),
     });
     if (!res.ok) throw new Error(`Resend rejected the email (HTTP ${res.status})`);
-    return true;
+    return "email";
   }
   if (e.SENDGRID_API_KEY && e.MAIL_FROM) {
     const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
@@ -192,7 +216,7 @@ async function sendOtpEmail(email, code, pool) {
       }),
     });
     if (!res.ok) throw new Error(`SendGrid rejected the email (HTTP ${res.status})`);
-    return true;
+    return "email";
   }
   if (e.SMTP_HOST && e.SMTP_USER && e.SMTP_PASS && e.MAIL_FROM) {
     const nodemailer = require("nodemailer");
@@ -208,9 +232,9 @@ async function sendOtpEmail(email, code, pool) {
       auth: { user: e.SMTP_USER, pass: e.SMTP_PASS },
     });
     await transport.sendMail({ from: displayFrom, to: email, subject, text, html });
-    return true;
+    return "email";
   }
-  return false;
+  return null;
 }
 
 function hashOtpCode(email, code) {
@@ -363,13 +387,15 @@ function createAuthRouter(pool) {
            code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, purpose = 'signup'`,
         [email, profile.name || name, password ? hashPassword(password) : null, hashOtpCode(email, code)]
       );
+      let delivery;
       try {
-        await sendOtpEmail(email, code, pool);
+        delivery = await sendOtpEmail(email, code, pool);
+        if (!delivery) throw new Error("No mail delivery method configured");
       } catch (err) {
         await pool.query("DELETE FROM email_codes WHERE email = $1", [email]).catch(() => {});
-        throw new HttpError(502, `Could not send the verification email: ${err.code || err.errno || err.name || "SMTP"}: ${err.message}`);
+        throw new HttpError(502, `Could not send the verification code: ${err.code || err.errno || err.name || "SMTP"}: ${err.message}`);
       }
-      return res.status(201).json({ needsVerification: true, email });
+      return res.status(201).json({ needsVerification: true, email, delivery });
     }
 
     if (password.length < 8) throw new HttpError(400, "Password must be at least 8 characters");
@@ -456,11 +482,12 @@ function createAuthRouter(pool) {
       [email, hashOtpCode(email, code)]
     );
     try {
-      await sendOtpEmail(email, code, pool);
+      const delivery = await sendOtpEmail(email, code, pool);
+      if (!delivery) throw new Error("No mail delivery method configured");
+      res.json({ ok: true, delivery });
     } catch (err) {
-      throw new HttpError(502, `Could not send the verification email: ${err.code || err.errno || err.name || "SMTP"}: ${err.message}`);
+      throw new HttpError(502, `Could not send the verification code: ${err.code || err.errno || err.name || "SMTP"}: ${err.message}`);
     }
-    res.json({ ok: true });
   }));
 
   router.post("/login-otp", otpSendLimit, wrap(async (req, res) => {

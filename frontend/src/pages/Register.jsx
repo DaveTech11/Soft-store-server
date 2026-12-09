@@ -41,6 +41,7 @@ export default function Register() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [emailOtp, setEmailOtp] = useState(null); // null = checking, bool = server mode
+  const [delivery, setDelivery] = useState("email");
   const [progress, setProgress] = useState(0);
   const returnTo = safeReturnTo();
   const loginHref = "/login" + (returnTo !== "/" ? "?returnTo=" + encodeURIComponent(returnTo) : "");
@@ -113,7 +114,9 @@ export default function Register() {
       if (emailOtp) {
         const res = await api.auth.register({ email: email.trim() });
         if (res?.needsVerification) {
-          toast({ title: "Code sent", description: `We emailed a 6-digit code to ${email.trim()}` });
+          const next = res?.delivery === "telegram" ? "telegram" : "email";
+          setDelivery(next);
+          toast({ title: "Code sent", description: next === "telegram" ? "We sent a 6-digit code to your Telegram." : `We emailed a 6-digit code to ${email.trim()}` });
           setStep("code");
           return;
         }
@@ -133,7 +136,7 @@ export default function Register() {
     e.preventDefault();
     setError("");
     if (otp.length < 6) {
-      setError("Enter the 6-digit code from your email");
+      setError(delivery === "telegram" ? "Enter the 6-digit code from Telegram" : "Enter the 6-digit code from your email");
       return;
     }
     setStep("profile");
@@ -142,8 +145,10 @@ export default function Register() {
   const resend = async () => {
     setError("");
     try {
-      await api.auth.resendOtp(email.trim());
-      toast({ title: "Code sent", description: "Check your email for a new code." });
+      const res = await api.auth.resendOtp(email.trim());
+      const next = res?.delivery === "telegram" ? "telegram" : "email";
+      setDelivery(next);
+      toast({ title: "Code sent", description: next === "telegram" ? "Check Telegram for a new code." : "Check your email for a new code." });
     } catch (err) {
       setError(err.message || "Could not resend the code");
     }
@@ -240,7 +245,7 @@ export default function Register() {
 
         {step === "code" && (
           <>
-            <StepTitle title="Enter your code" sub={`We sent a 6-digit code to ${email}`} />
+            <StepTitle title="Enter your code" sub={delivery === "telegram" ? "We sent a 6-digit code to your Telegram" : `We sent a 6-digit code to ${email}`} />
             <form onSubmit={verifyCode}>
               <div className="mb-5 flex justify-center">
                 <InputOTP maxLength={6} value={otp} onChange={setOtp} autoFocus autoComplete="one-time-code">
