@@ -201,6 +201,7 @@ async function sendOtpEmail(email, code, pool) {
       host: e.SMTP_HOST,
       port,
       secure: port === 465,
+      family: 4,
       connectionTimeout: 10000,
       greetingTimeout: 10000,
       socketTimeout: 20000,
