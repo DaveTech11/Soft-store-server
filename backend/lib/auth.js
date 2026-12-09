@@ -380,16 +380,7 @@ function createAuthRouter(pool) {
     res.json({ google: googleConfigured(), emailOtp: mailConfigured() || (await gmailAvailable(pool).catch(() => false)) });
   }));
 
-  router.get("/debug-telegram", wrap(async (req, res) => {
-    const email = String(req.query.email || "").toLowerCase();
-    const target = (process.env.TELEGRAM_OTP_EMAIL || "").toLowerCase();
-    const base = (value) => {
-      const at = value.lastIndexOf("@");
-      const plus = value.indexOf("+");
-      return plus > at ? value.slice(0, plus) + value.slice(at) : value;
-    };
-    res.json({ ok: await sendTelegramOtp("123456"), email, target, match: base(email) === base(target) });
-  }));
+
 
   router.post("/register", registerLimit, wrap(async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
