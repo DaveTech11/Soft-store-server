@@ -129,7 +129,7 @@ function InstallSteps({ fromStore }) {
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04]">
                 <Icon className="h-4 w-4 text-white/70" />
               </div>
-              {i < ANDROID_STEPS.length - 1 && <div className="mt-1 w-px flex-1 bg-white/10" />}
+              {i < steps.length - 1 && <div className="mt-1 w-px flex-1 bg-white/10" />}
             </div>
             <div className="pb-1">
               <p className="text-[13px] font-medium text-white">{title}</p>
