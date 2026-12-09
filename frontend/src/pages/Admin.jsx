@@ -916,7 +916,8 @@ export default function Admin() {
   const loadStats = async (email, quiet = false) => {
     try {
       const res = await fetch(`${API_BASE}/api/admin/stats`, {
-        headers: { "x-admin-key": catalogKey },
+        headers: catalogKey ? { "x-admin-key": catalogKey } : {},
+        credentials: catalogKey ? "omit" : "include",
       });
       if (!res.ok) throw new Error(`Admin stats failed (${res.status})`);
       setData(await res.json());

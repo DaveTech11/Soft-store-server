@@ -19,6 +19,7 @@ const { HttpError, wrap, requireAdmin, baseUrl, cleanupUploads, tx, rateLimit } 
 const { anyFile, images, verifyImageMagic } = require("./uploads");
 const { storeFile, deleteFiles } = require("./storage");
 const { serializeApp } = require("./serialize");
+const { sessionUser, isAdminEmail } = require("./auth");
 
 const PKG_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
 const MAX_SCREENSHOTS = 8;
@@ -70,6 +71,12 @@ function createAdminRouter(pool, tg) {
   router.get(
     "/stats",
     wrap(async (req, res) => {
+      if (!isAdmin(req)) {
+        const user = await sessionUser(pool, req);
+        if (!user || !(isAdminEmail(user.email) || user.role === "admin")) {
+          throw new HttpError(401, "Missing or invalid admin credentials");
+        }
+      }
       const [users, files, reviews, apps, downloads] = await Promise.all([
         pool.query("SELECT COUNT(*)::int AS count FROM users"),
         pool.query("SELECT COUNT(*)::int AS count FROM files"),

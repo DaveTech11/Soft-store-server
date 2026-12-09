@@ -1,6 +1,7 @@
 const STORAGE = {
   users: "xgpt_users",
   currentUser: "xgpt_current_user",
+  authToken: "xgpt_auth_token",
   conversations: "xgpt_conversations",
   messages: "xgpt_messages",
   codeFiles: "xgpt_code_files",
@@ -52,12 +53,18 @@ function entityStore(key) {
 }
 
 async function request(path, options = {}) {
-  const doFetch = () =>
-    fetch(`${API_BASE}${path}`, {
+  const doFetch = () => {
+    const token = localStorage.getItem(STORAGE.authToken);
+    return fetch(`${API_BASE}${path}`, {
       credentials: "include",
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       ...options,
     });
+  };
   let response;
   try {
     response = await doFetch();
@@ -77,6 +84,14 @@ async function request(path, options = {}) {
   return data;
 }
 
+function rememberSession(data) {
+  const user = data?.user || data;
+  const token = data?.token;
+  if (token) localStorage.setItem(STORAGE.authToken, token);
+  if (user) localStorage.setItem(STORAGE.currentUser, JSON.stringify(user));
+  return user;
+}
+
 const auth = {
   async me() {
     const local = read(STORAGE.currentUser, null);
@@ -93,9 +108,7 @@ const auth = {
   async loginViaEmailPassword(email, password) {
     try {
       const data = await request("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-      const user = data.user || data;
-      write(STORAGE.currentUser, user);
-      return user;
+      return rememberSession(data);
     } catch (error) {
       const users = read(STORAGE.users);
       const user = users.find(u => u.email.toLowerCase() === email.toLowerCase() && u.password === password);
@@ -107,8 +120,7 @@ const auth = {
   async register({ email, password, name }) {
     try {
       const data = await request("/api/auth/register", { method: "POST", body: JSON.stringify({ email, password, name }) });
-      const user = data.user || data;
-      write(STORAGE.currentUser, user); return user;
+      return rememberSession(data);
     } catch (error) {
       if (error.status && error.status < 500 && error.status !== 404) throw error;
       const users = read(STORAGE.users);
@@ -127,10 +139,8 @@ const auth = {
     if (password !== undefined) body.password = password;
     if (confirmPassword !== undefined) body.confirmPassword = confirmPassword;
     const data = await request("/api/auth/verify-otp", { method: "POST", body: JSON.stringify(body) });
-    if (data.user) {
-      try { localStorage.setItem(STORAGE.currentUser, JSON.stringify(data.user)); } catch { /* ignore */ }
-    }
-    return data;
+          rememberSession(data);
+          return data;
   },
   async resendOtp(email) {
     return request("/api/auth/resend-otp", { method: "POST", body: JSON.stringify({ email }) });
@@ -183,7 +193,11 @@ const auth = {
     if (index >= 0) users[index] = { ...users[index], ...data }; write(STORAGE.users, users);
     return updated;
   },
-  async logout() { localStorage.removeItem(STORAGE.currentUser); },
+  async logout() {
+    try { await request("/api/auth/logout", { method: "POST" }); } catch { /* ignore */ }
+    localStorage.removeItem(STORAGE.currentUser);
+    localStorage.removeItem(STORAGE.authToken);
+  },
 };
 
 const entities = {

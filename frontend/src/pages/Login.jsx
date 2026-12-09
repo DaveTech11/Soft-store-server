@@ -84,6 +84,11 @@ export default function Login() {
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-3">
+            {emailOtp === false && (
+              <p className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-5 text-white/40">
+                Email codes aren't enabled on this server. Use your password to sign in.
+              </p>
+            )}
             <input
               required
               type="email"

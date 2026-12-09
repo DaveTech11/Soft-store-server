@@ -190,7 +190,7 @@ export default function Register() {
 
         {step === "email" && (
           <>
-            <StepTitle title="Create your account" sub="We'll email you a code to get started." />
+            <StepTitle title="Create your account" sub={emailOtp ? "We'll email you a code to get started." : "No email code on this server — continue and choose a password to create your account."} />
             <form onSubmit={sendCode} className="space-y-3">
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
